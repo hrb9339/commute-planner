@@ -34,11 +34,14 @@
       #05060a;
     background-attachment:fixed;
   }
-  main { padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+  main { padding:calc(env(safe-area-inset-top) + 18px) max(12px, env(safe-area-inset-right))
                 calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  /* solid band behind the phone's status bar so scrolled content doesn't show through under the clock */
+  body::before { content:""; position:fixed; left:0; right:0; top:0; z-index:6; pointer-events:none;
+                 height:calc(env(safe-area-inset-top) + 10px); background:linear-gradient(#05060a 70%, transparent); }
 
   /* layout: phones get one column in this order; wide screens get two columns */
-  .top { position:sticky; top:max(8px, env(safe-area-inset-top)); z-index:5; display:flex; align-items:center; gap:16px; }
+  .top { position:sticky; top:calc(env(safe-area-inset-top) + 12px); z-index:5; display:flex; align-items:center; gap:16px; }
   .brand { display:none; font-size:20px; font-weight:800; letter-spacing:-.4px; white-space:nowrap; }
   .top .tabs { flex:1; min-width:0; }
   .cols { display:flex; flex-direction:column; }
