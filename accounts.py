@@ -14,7 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from flask import Blueprint, jsonify, redirect, request, session
-from sqlalchemy import Column, Float, Integer, MetaData, String, Table, Text, create_engine, delete, insert, select, update
+from sqlalchemy import Column, Float, Integer, MetaData, String, Table, Text, create_engine, delete, insert, inspect, select, text, update
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import router
@@ -28,7 +28,8 @@ users = Table(
     Column("name", String(80)),
     Column("pw_hash", String(255)),          # None for Google-only accounts
     Column("google_sub", String(64), unique=True),
-    Column("home", Text),                    # JSON {text, name, lat, lng}
+    Column("home", Text),                    # JSON {text, name, lat, lng[, pinned]}
+    Column("work", Text),                    # same shape as home
     Column("state", Text),                   # JSON {tabs: [...], prefs: {order, names}}
     Column("sv", Integer, default=0),        # session version: bumping it signs out every device
     Column("created", Float),
@@ -58,6 +59,12 @@ def init(app):
         raise RuntimeError(f"Set {', '.join(missing)} in Render's Environment settings.")
     engine = create_engine(db_url(), pool_pre_ping=True, pool_recycle=280)  # Neon closes idle connections
     md.create_all(engine)
+    # tables made before a column existed: add it (create_all only makes missing tables)
+    have = {c["name"] for c in inspect(engine).get_columns("users")}
+    with engine.begin() as cx:
+        for col in ("work",):
+            if col not in have:
+                cx.execute(text(f"ALTER TABLE users ADD COLUMN {col} TEXT"))
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY") or os.urandom(32),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=on_render,
@@ -144,7 +151,8 @@ def sign_in(u):
 
 def public(u):
     home = json.loads(u["home"]) if u["home"] else None
-    return {"email": u["email"], "name": u["name"] or u["email"].split("@")[0], "home": home,
+    work = json.loads(u["work"]) if u.get("work") else None
+    return {"email": u["email"], "name": u["name"] or u["email"].split("@")[0], "home": home, "work": work,
             "has_password": bool(u["pw_hash"]), "google": bool(u["google_sub"])}
 
 
@@ -304,16 +312,24 @@ def put_state():
 
 @bp.put("/api/me/home")
 def put_home():
+    return put_place("home")
+
+
+@bp.put("/api/me/place/<kind>")
+def put_place(kind):
+    """Save your home or work: an address ({text}) or where you are now ({lat, lng}); empty removes it."""
+    if kind not in ("home", "work"):
+        return jsonify({"error": "Unknown place."}), 404
     u, err = need_user()
     if err:
         return err
     b = body()
-    text = str(b.get("text", "")).strip()[:200]
+    text_ = str(b.get("text", "")).strip()[:200]
     here = b.get("lat") is not None and b.get("lng") is not None
-    if not text and not here:
-        save_user(u["id"], home=None)
-        return jsonify({"home": None})
-    if limited(("home", u["id"]), 20, 3600):
+    if not text_ and not here:
+        save_user(u["id"], **{kind: None})
+        return jsonify({"home": None, "place": None})
+    if limited(("place", u["id"]), 30, 3600):
         return too_many()
     if here:  # "use where I am now": keep the exact point, name it by its street address when Google can
         try:
@@ -324,16 +340,15 @@ def put_home():
             return jsonify({"error": "That location isn't in the NYC area."}), 400
         lat, lng = round(lat, 5), round(lng, 5)
         name = router.reverse_geocode(lat, lng, os.environ.get("GOOGLE_MAPS_API_KEY", "")) or "Pinned location"
-        home = {"text": f"{lat},{lng}", "name": name, "lat": lat, "lng": lng, "pinned": True}
-        save_user(u["id"], home=json.dumps(home))
-        return jsonify({"home": home})
-    try:
-        g = router.geocode(text, os.environ.get("GOOGLE_MAPS_API_KEY", ""))
-    except Exception as e:
-        return jsonify({"error": str(e)}), 400
-    home = {"text": text, "name": g.get("address") or g["name"], "lat": g["lat"], "lng": g["lng"]}
-    save_user(u["id"], home=json.dumps(home))
-    return jsonify({"home": home})
+        place = {"text": f"{lat},{lng}", "name": name, "lat": lat, "lng": lng, "pinned": True}
+    else:
+        try:
+            g = router.geocode(text_, os.environ.get("GOOGLE_MAPS_API_KEY", ""))
+        except Exception as e:
+            return jsonify({"error": str(e)}), 400
+        place = {"text": text_, "name": g.get("address") or g["name"], "lat": g["lat"], "lng": g["lng"]}
+    save_user(u["id"], **{kind: json.dumps(place)})
+    return jsonify({"home": place, "place": place})
 
 
 @bp.put("/api/me/profile")

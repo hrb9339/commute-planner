@@ -138,6 +138,10 @@
   .btn.primary:disabled { opacity:.6; }
   .btn.danger, button.plain.danger { color:var(--bad); }
   .btn.wide { width:100%; padding:13px; font-size:16px; }
+  .quick { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .quick .chip { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; font-size:13px; }
+  .quick .chip svg { width:13px; height:13px; fill:var(--amber); }
+  .quick .chip.dim { color:var(--faint); border-style:dashed; }
   .btn.here { display:inline-flex; align-items:center; gap:7px; margin-top:10px; }
   .btn.here svg { width:15px; height:15px; fill:var(--amber); }
   .chip.on, button.plain.on { background:var(--ink); color:#000; border-color:transparent; }
@@ -389,7 +393,9 @@
   <div class="card" id="anyCard" hidden>
     <div class="card-title" id="anyTitle" style="margin-bottom:12px">New trip</div>
     <div class="row"><input id="anyFrom" class="wide" placeholder="From: address, place, or My location"></div>
-    <div class="row" style="margin-top:8px"><input id="anyTo" class="wide" placeholder="To: address or place"><button class="plain" id="swapBtn" title="Swap" aria-label="Swap">⇅</button></div>
+    <div class="quick" data-for="anyFrom"></div>
+    <div class="row" style="margin-top:12px"><input id="anyTo" class="wide" placeholder="To: address or place"><button class="plain" id="swapBtn" title="Swap" aria-label="Swap">⇅</button></div>
+    <div class="quick" data-for="anyTo"></div>
     <div class="row" style="margin-top:12px"><button class="btn primary" id="anyGo">Find routes</button>
       <button class="btn" id="saveBm">Save as tab</button><button class="btn" id="cancelEdit" hidden>Cancel</button></div>
     <div class="sub" id="anyMsg" style="margin-top:8px"></div>
@@ -444,7 +450,7 @@
     <div class="grab"></div>
     <div class="sheet-body" style="padding-top:18px">
       <div class="big" style="font-size:28px">Where's home?</div>
-      <div class="sub" style="margin-top:6px">Set it once. A Home tab then plans from wherever you are to your door.</div>
+      <div class="sub" style="margin-top:6px">Set it once, then pick Home when you make a trip. No typing.</div>
       <div class="row" style="margin-top:16px; flex-wrap:nowrap"><input id="askHome" class="field grow" placeholder="Your home address" autocomplete="street-address">
         <button class="btn primary" id="askHomeSave">Save</button></div>
       <button class="btn here" id="askHomeHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg> I'm home now: use my current location</button>
@@ -469,6 +475,14 @@
           <button class="btn primary" id="setHomeSave">Save</button></div>
         <button class="btn here" id="setHomeHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg>Use my current location</button>
         <div class="sub" id="setHomeMsg"></div>
+      </div>
+
+      <div class="label">Work</div>
+      <div class="group">
+        <div class="row" style="flex-wrap:nowrap"><input id="setWork" class="field grow" placeholder="Your work or school address" autocomplete="off">
+          <button class="btn primary" id="setWorkSave">Save</button></div>
+        <button class="btn here" id="setWorkHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg>Use my current location</button>
+        <div class="sub" id="setWorkMsg"></div>
       </div>
 
       <div class="label">Password</div>
@@ -525,7 +539,7 @@ const bullet = r => {
 // ------------------------------------------------------------- account + server calls
 let me = null, appStarted = false;
 let state = { tabs: [], prefs: { order: [], names: {} } };   // your tabs and tab settings (saved on the server)
-let trip = localStorage.getItem('trip') || 'home';
+let trip = localStorage.getItem('trip') || 'stations';
 let data = null, timer = null;
 const pref = (k, d) => localStorage.getItem(`${trip}:${k}`) ?? d;
 const setPref = (k, v) => localStorage.setItem(`${trip}:${k}`, v);
@@ -599,16 +613,10 @@ function startApp(j) {
   $('#auth').hidden = true; $('#app').hidden = false;
   drawMe();
   if (!appStarted) { appStarted = true; initTabs(); if (ride) { keepScreenOn(); loadRide(); } }
-  selectTab(trip);
+  drawQuick(); selectTab(trip);
   if (!me.home && !localStorage.getItem('homeLater:' + me.email)) setTimeout(openHomeAsk, 400);
 }
 // the home was saved or removed: show/hide the Home tab, and go there right after setting it from the prompt
-function homeChanged() {
-  const fromAsk = !$('#homeAsk').hidden;
-  if (fromAsk) closeSheet('#homeAsk');
-  if (me.home && (fromAsk || trip === 'home')) { data = null; selectTab('home'); } else drawTabs();
-  if (!me.home && trip === 'home') selectTab('stations');
-}
 function openSheet(sel) { const el = $(sel); el.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open'))); }
 function closeSheet(sel) { const el = $(sel); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
 function openHomeAsk() { $('#askHome').value = ''; $('#askHomeMsg').textContent = ''; openSheet('#homeAsk'); }
@@ -623,9 +631,12 @@ function drawMe() { $('#meBtn').textContent = initial(); $('#setAvatar').textCon
 // ------------------------------------------------------------- settings
 function openSettings() {
   $('#setName').value = me.name || ''; $('#setEmail').textContent = me.email;
-  $('#setHome').value = me.home && !me.home.pinned ? me.home.text : '';
-  $('#setHomeMsg').textContent = me.home ? `Saved: ${me.home.name}` : 'Your Home tab plans from wherever you are to here.';
-  $('#setHomeMsg').className = 'sub';
+  for (const k of ['home', 'work']) {
+    const K = k === 'home' ? 'Home' : 'Work', pl = me[k];
+    $('#set' + K).value = pl && !pl.pinned ? pl.text : '';
+    $('#set' + K + 'Msg').textContent = pl ? `Saved: ${pl.name}` : `Then pick ${K} when you make a trip, no typing.`;
+    $('#set' + K + 'Msg').className = 'sub';
+  }
   $('#pwCur').hidden = !me.has_password; $('#pwCur').value = $('#pwNew').value = '';
   $('#pwSave').textContent = me.has_password ? 'Change password' : 'Add a password';
   $('#pwMsg').textContent = me.has_password ? '' : 'You sign in with Google. Add a password to also sign in with your email.';
@@ -646,18 +657,12 @@ async function saveName() {
 }
 $('#setName').addEventListener('blur', saveName);
 $('#setName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
-async function saveHome(text, msgEl) {
+// save your home or work: an address, or "use my current location" (the exact point)
+async function savePlace(kind, text, msgEl) {
   msgEl.className = 'sub'; msgEl.textContent = 'Finding it…';
-  const r = await send('/api/me/home', { text }, 'PUT');
-  if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || 'Couldn\'t save that.'; return false; }
-  me.home = r.home;
-  msgEl.className = 'sub ok'; msgEl.textContent = r.home ? `Saved: ${r.home.name}` : 'Home removed.';
-  homeChanged();
-  return true;
+  return placeSaved(kind, await send('/api/me/place/' + kind, { text }, 'PUT'), msgEl);
 }
-$('#setHomeSave').onclick = () => saveHome($('#setHome').value.trim(), $('#setHomeMsg'));
-// "Use my current location": a fresh fix (not the 1-min cache), saved as the exact point
-async function saveHomeHere(msgEl) {
+async function savePlaceHere(kind, msgEl) {
   msgEl.className = 'sub'; msgEl.textContent = 'Getting your location…';
   let p;
   try {  // "Near me" may already be following you: use its fix if it's fresh (asking again can stall while it watches)
@@ -666,14 +671,25 @@ async function saveHomeHere(msgEl) {
       ? navigator.geolocation.getCurrentPosition(x => ok(x.coords), e => fail(new Error("Couldn't get your location (" + e.message + ").")),
           { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 })
       : fail(new Error('Location not available in this browser.')));
-  } catch (e) { msgEl.className = 'err'; msgEl.textContent = e.message; return; }
-  const r = await send('/api/me/home', { lat: p.latitude, lng: p.longitude }, 'PUT');
-  if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || "Couldn't save that."; return; }
-  me.home = r.home; $('#setHome').value = '';
-  msgEl.className = 'sub ok'; msgEl.textContent = `Saved: ${r.home.name}`;
-  homeChanged();
+  } catch (e) { msgEl.className = 'err'; msgEl.textContent = e.message; return false; }
+  return placeSaved(kind, await send('/api/me/place/' + kind, { lat: p.latitude, lng: p.longitude }, 'PUT'), msgEl);
 }
-$('#setHomeHere').onclick = () => saveHomeHere($('#setHomeMsg'));
+function placeSaved(kind, r, msgEl) {
+  if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || "Couldn't save that."; return false; }
+  me[kind] = r.place;
+  if (r.place && r.place.pinned) $(kind === 'home' ? '#setHome' : '#setWork').value = '';
+  msgEl.className = 'sub ok'; msgEl.textContent = r.place ? `Saved: ${r.place.name}` : 'Removed.';
+  if (kind === 'home' && !$('#homeAsk').hidden) closeSheet('#homeAsk');
+  drawQuick();
+  if (isAny() && trip !== 'any') { data = null; load(); }  // a saved trip to/from Home or Work: re-plan
+  return true;
+}
+const saveHome = (text, msgEl) => savePlace('home', text, msgEl), saveHomeHere = msgEl => savePlaceHere('home', msgEl);
+$('#setHomeSave').onclick = () => savePlace('home', $('#setHome').value.trim(), $('#setHomeMsg'));
+$('#setHomeHere').onclick = () => savePlaceHere('home', $('#setHomeMsg'));
+$('#setWorkSave').onclick = () => savePlace('work', $('#setWork').value.trim(), $('#setWorkMsg'));
+$('#setWorkHere').onclick = () => savePlaceHere('work', $('#setWorkMsg'));
+$('#setWork').addEventListener('keydown', e => { if (e.key === 'Enter') $('#setWorkSave').click(); });
 $('#setHome').addEventListener('keydown', e => { if (e.key === 'Enter') $('#setHomeSave').click(); });
 $('#pwSave').onclick = async () => {
   const msg = $('#pwMsg'), btn = $('#pwSave');
@@ -706,7 +722,7 @@ $('#signOut').onclick = () => confirmAlert({ title: 'Sign out?', msg: 'You\'ll n
 const bookmarks = () => state.tabs.map(t => ({ ...t }));
 const setBookmarks = b => { state.tabs = b; saveState(); };
 const tabName = (id, dflt) => (state.prefs.names || {})[id] || dflt;
-const isAny = (id = trip) => id === 'any' || id === 'home' || id.startsWith('bm:');
+const isAny = (id = trip) => id === 'any' || id.startsWith('bm:');
 let editingBm = false;   // true while changing a saved tab's From / To
 
 function initTabs() {
@@ -834,7 +850,7 @@ $('#ctxMenu').onclick = e => {
   if (!act) return;
   if (act === 'rename') iosAlert({ title: 'Rename Tab', input: currentName(id), ok: 'Save', onOk: renameTab });
   if (act === 'delete') iosAlert({ title: `Delete "${currentName(id)}"?`, msg: 'This removes the saved trip.', ok: 'Delete', danger: true,
-    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab(me.home ? 'home' : 'stations'); else drawTabs(); } });
+    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab('stations'); else drawTabs(); } });
   if (act === 'edit') {
     closeMenu();
     if (trip !== id) selectTab(id);
@@ -851,7 +867,7 @@ function renameTab(id, v) {
 }
 
 function drawTabs() {
-  const items = [...(me.home ? [['home', tabName('home', 'Home')]] : []), ['stations', tabName('stations', 'Next trains')],
+  const items = [['stations', tabName('stations', 'Next trains')],
                  ...state.tabs.map(b => ['bm:' + b.id, b.name])];
   if (![...items.map(x => x[0]), 'any'].includes(trip)) trip = items[0][0];
   const order = state.prefs.order || [];  // your drag order; new tabs go at the end
@@ -875,19 +891,16 @@ function showAnyCard() {
   $('#anyCard').hidden = !on;
   if (!isAny()) { $('#routeLine').hidden = true; return; }
   // fill the boxes even when hidden: load() reads From/To from them
-  if (trip === 'home') { $('#anyFrom').value = 'My location'; $('#anyTo').value = me.home ? me.home.text : ''; }
-  else {
-    $('#anyFrom').value = bm ? bm.from : (localStorage.getItem('any:from') ?? 'My location');
-    $('#anyTo').value = bm ? bm.to : (localStorage.getItem('any:to') || '');
-  }
+  $('#anyFrom').value = bm ? bm.from : (localStorage.getItem('any:from') ?? 'My location');
+  $('#anyTo').value = bm ? bm.to : (localStorage.getItem('any:to') || '');
   $('#anyTitle').textContent = bm ? `Edit ${bm.name}` : 'New trip';
   $('#saveBm').hidden = !!bm; $('#cancelEdit').hidden = !bm; $('#tabTip').hidden = !!bm;
   $('#anyGo').textContent = bm ? 'Save' : 'Find routes';
   $('#anyMsg').textContent = '';
-  const showLine = trip === 'home' ? !!me.home : (bm && !editingBm);
+  const showLine = bm && !editingBm;
   $('#routeLine').hidden = !showLine;
   if (showLine) {
-    const [f, t] = trip === 'home' ? ['Current location', me.home.name] : [bm.from, bm.to];
+    const [f, t] = [bm.from, bm.to];
     $('#routeLine').innerHTML = `<i class="dot"></i><span>${esc(f)}</span><span class="arrow">→</span><span>${esc(t)}</span>`;
   }
 }
@@ -905,8 +918,26 @@ function myLocation() {
 async function resolvePlace(text) {
   // @ = label it "Current location"; ~10 m rounding lets the server reuse walking times while you stand still
   if (/^my location$/i.test(text.trim())) { const p = await myLocation(); return `@${p.lat.toFixed(4)},${p.lng.toFixed(4)}`; }
+  const k = /^(home|work)$/i.test(text.trim()) && text.trim().toLowerCase();
+  if (k) {
+    if (!me[k]) throw new Error(`Set your ${k} in your profile first (tap your avatar).`);
+    return `${me[k].lat},${me[k].lng}|${k === 'home' ? 'Home' : 'Work'}`;
+  }
   return text;
 }
+// one-tap places under From / To: My location, Home, Work (or a dashed "Set home" that opens your profile)
+function drawQuick() {
+  document.querySelectorAll('.quick').forEach(q => {
+    q.innerHTML = `<button class="chip" data-v="My location"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg> My location</button>` +
+      [['home', 'Home'], ['work', 'Work']].map(([k, K]) => me[k] ? `<button class="chip" data-v="${K}">${K}</button>`
+        : `<button class="chip dim" data-set="${k}">+ Set ${k}</button>`).join('');
+  });
+}
+document.querySelectorAll('.quick').forEach(q => q.addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  if (b.dataset.set) { openSettings(); setTimeout(() => $(b.dataset.set === 'home' ? '#setHome' : '#setWork').focus(), 350); return; }
+  $('#' + q.dataset.for).value = b.dataset.v;
+}));
 $('#swapBtn').onclick = () => { const a = $('#anyFrom').value; $('#anyFrom').value = $('#anyTo').value; $('#anyTo').value = a; };
 $('#anyGo').onclick = () => {
   if (trip === 'any') { localStorage.setItem('any:from', $('#anyFrom').value); localStorage.setItem('any:to', $('#anyTo').value); }
@@ -1058,32 +1089,18 @@ function anyErr(msg) {
   $('#hero').innerHTML = '<div class="mute">No route right now.</div>';
   if ($('#anyCard').hidden) $('#status').innerHTML = `<span class="warn">${esc(msg)}</span>`;
 }
-// Home tab before you've set a home: ask right here
-function homeSetup() {
-  $('#hero').innerHTML = `<div class="setup"><div class="big" style="font-size:28px">Where's home?</div>
-      <div class="sub" style="margin-top:6px">Set it once. Home always plans from wherever you are.</div>
-      <div class="row"><input id="homeQuick" class="field grow" placeholder="Your home address" autocomplete="street-address">
-        <button class="btn primary" id="homeQuickSave">Save</button></div>
-      <button class="btn here" id="homeQuickHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg>I'm home now: use my current location</button>
-      <div class="sub" id="homeQuickMsg" style="margin-top:8px"></div></div>`;
-  $('#optsCard').hidden = true; $('#status').textContent = '';
-  const go = () => saveHome($('#homeQuick').value.trim(), $('#homeQuickMsg'));
-  $('#homeQuickSave').onclick = go;
-  $('#homeQuickHere').onclick = () => saveHomeHere($('#homeQuickMsg'));
-  $('#homeQuick').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-}
 async function loadAny() {
-  if (trip === 'home' && !me.home) { homeSetup(); return null; }
   const f = $('#anyFrom').value.trim(), t = $('#anyTo').value.trim();
   if (!f || !t) { $('#hero').innerHTML = '<div class="mute">Enter where you\'re going above.</div>'; $('#optsCard').hidden = true; $('#status').textContent = ''; return null; }
   $('#anyMsg').textContent = 'Finding routes…';
   let from, to;
   try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) { anyErr(e.message); return null; }
-  if (trip === 'home' && lastPos) {  // standing at home: nothing to plan
-    const dy = (lastPos.lat - me.home.lat) * 111320, dx = (lastPos.lng - me.home.lng) * 84300;  // metres at NYC latitude
+  const dest = /^(home|work)$/i.test(t) && t.toLowerCase();
+  if (dest && from.startsWith('@') && lastPos) {  // from My location to Home/Work, and you're already there
+    const pl = me[dest], dy = (lastPos.lat - pl.lat) * 111320, dx = (lastPos.lng - pl.lng) * 84300;  // metres at NYC latitude
     if (Math.hypot(dx, dy) < 150) {
       $('#anyMsg').textContent = ''; $('#optsCard').hidden = true; $('#status').textContent = '';
-      $('#hero').innerHTML = '<div class="big">You\'re home</div><div class="sub" style="margin-top:6px">Routes show up here when you\'re out.</div>';
+      $('#hero').innerHTML = `<div class="big">${dest === 'home' ? "You're home" : "You're at work"}</div><div class="sub" style="margin-top:6px">Routes show up here when you're out.</div>`;
       return null;
     }
   }

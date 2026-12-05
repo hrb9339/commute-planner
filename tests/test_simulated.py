@@ -225,6 +225,10 @@ h = r.json.get("home") or {}
 check(r.status_code == 200 and h.get("pinned") and h["text"] == "40.6339,-74.02165" and h["name"],
       f"Home from current location: exact point kept, named ({h})")
 check(c2.put("/api/me/home", json={"lat": 51.5, "lng": -0.12}).status_code == 400, "Home outside NYC refused")
+r = c2.put("/api/me/place/work", json={"text": "40.73098,-73.99605"})
+check(r.status_code == 200 and c2.get("/api/me").json["user"]["work"]["lat"] == 40.73098, "Work saved in your profile")
+check(c2.put("/api/me/place/gym", json={"text": "x"}).status_code == 404, "Only home and work are places")
+check(router.geocode("40.73098,-73.99605|Work", "")["name"] == "Work", "Saved place keeps its name in routes")
 r = c2.put("/api/me/home", json={"text": "40.63389,-74.02165"})
 check(c2.post("/api/me/password", json={"current": "nope nope", "new": "brand new pass"}).status_code == 400,
       "Password change needs the current password")

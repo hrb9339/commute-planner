@@ -129,11 +129,13 @@ def trim(cache, cap=5000):
 
 def geocode(text, key):
     """'lat,lng' or an address/place name -> {name, lat, lng}."""
-    t = text.strip()
+    t, _, label = text.strip().partition("|")  # "lat,lng|Home": a saved place, named
+    t, label = t.strip(), label.strip()[:40]
     try:
         lat, lng = (float(x) for x in t.lstrip("@").split(","))
         if 40 < lat < 41.2 and -74.5 < lng < -73.4:
-            return {"name": "Current location" if t.startswith("@") else f"{lat:.5f}, {lng:.5f}", "lat": lat, "lng": lng}
+            name = label or ("Current location" if t.startswith("@") else f"{lat:.5f}, {lng:.5f}")
+            return {"name": name, "lat": lat, "lng": lng}
     except ValueError:
         pass
     if t in _geo_cache:
