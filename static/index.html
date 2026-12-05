@@ -314,6 +314,7 @@ function render() {
   if (!data) return;
   const opts = data.options, mode = $('#mode').value, T = chosenEpoch(), buf = data.buffer_min * 60;
   let pick = null;
+  // arrive-by: latest option that still makes it with the buffer; leave-at: first one leaving after T
   if (mode === 'arrive') { for (const o of opts) if (o.door <= T - buf) pick = o; }
   else pick = opts.find(o => o.leave_by >= T - 60) || null;
 

@@ -48,6 +48,7 @@ ACCESS_TOKEN = os.environ.get("ACCESS_TOKEN", "")
 
 
 def station(stop_id):
+    # stop ids are station id + N/S direction letter
     return CONFIG["stations"][stop_id[:-1]]
 
 
@@ -79,7 +80,7 @@ def parse_feed(raw):
                 continue
             arr = s.arrival.time if s.HasField("arrival") and s.arrival.time else 0
             dep = s.departure.time if s.HasField("departure") and s.departure.time else 0
-            arr, dep = arr or dep, dep or arr
+            arr, dep = arr or dep, dep or arr  # first/last stops carry only one of the two times
             if arr:
                 stops[s.stop_id] = (arr, dep)
         if stops:
@@ -88,6 +89,7 @@ def parse_feed(raw):
 
 
 def get_trips():
+    # fetch while holding the lock so concurrent requests share one download
     with _lock:
         if time.time() - _cache["t"] < FEED_TTL:
             return _cache
@@ -125,6 +127,7 @@ def _defaults(tc):
 def walk_times(tc):
     """Minutes, keyed 'start:<stop>' (origin -> station) and 'end:<stop>' (station -> destination)."""
     defaults = _defaults(tc)
+    # ask Google again only if the addresses or stations for this trip change
     sig = json.dumps([CONFIG["places"][tc["from"]], CONFIG["places"][tc["to"]],
                       sorted(tc["starts"]), sorted(tc["ends"])])
     cache = json.loads(WALK_CACHE.read_text()) if WALK_CACHE.exists() else {}
@@ -146,6 +149,7 @@ def google_walks(tc):
     starts, ends = list(tc["starts"]), list(tc["ends"])
     ll = lambda sid: {"waypoint": {"location": {"latLng": {"latitude": station(sid)["lat"],
                                                             "longitude": station(sid)["lng"]}}}}
+    # one matrix call covers both legs: origin 0 -> start stations, end stations -> destination
     origins = [{"waypoint": {"address": CONFIG["places"][tc["from"]]}}] + [ll(s) for s in ends]
     dests = [ll(s) for s in starts] + [{"waypoint": {"address": CONFIG["places"][tc["to"]]}}]
     r = requests.post(
@@ -236,6 +240,7 @@ def connections(tc, train, x, x_arr, trips, walk, n=3):
     tight = CONFIG["tight_transfer_sec"]
     found = []
     for u in trips:
+        # switching to a later train on the same line never helps
         if u["id"] == train["id"] or u["route"] == train["route"] or u["route"] not in tc["routes"]:
             continue
         ts = next((s for s in x["to_"] if s in u["stops"]), None)
@@ -250,7 +255,7 @@ def connections(tc, train, x, x_arr, trips, walk, n=3):
     for dep, u, ts in found:
         e = best_end(tc, u, dep, walk)
         if e:
-            spare = dep - x_arr - x["walk_sec"]
+            spare = dep - x_arr - x["walk_sec"]  # slack left after walking to the platform
             out.append({"trip": u["id"], "route": u["route"], "board_stop": ts, "dep": dep,
                         "wait_sec": dep - x_arr, "spare_sec": spare, "walk_sec": x["walk_sec"],
                         "tight": spare < tight, "door": e[0], "end": station(e[1])["name"],

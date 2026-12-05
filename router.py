@@ -297,12 +297,13 @@ def raptor(trips, S, egress, ready0=None, arr1=None, max_rides=None):
             boarded = None
             for s, a, d in t["seq"]:
                 if boarded:
+                    # skip arrivals that can't beat the best door time already found
                     if a < arr_k.get(s, INF) and a < best_door:
                         arr_k[s] = a
                         par_k[s] = (t["id"], t["route"], boarded[0], boarded[1], a)
                 else:
                     r = prev.get(s)
-                    if r is not None and r <= d:
+                    if r is not None and r <= d:  # board at the first stop we reach before it leaves
                         boarded = (s, d)
         arr_par.append(par_k)
         finish_round(k, arr_k)
@@ -361,6 +362,7 @@ def plan(trips, src, dst, S, key, now=None):
     access, egress, walk_only = access_egress(src, dst, S, key)
     found = {}
     t0 = now
+    # rerun RAPTOR for start times every step_min so later departures show up too
     while t0 <= now + S.horizon:
         ready0 = {}
         for p, a in access.items():
@@ -478,6 +480,7 @@ def _build_complexes():
             x = par[x]
         return x
 
+    # union-find: merge stations linked by an MTA transfer, or same name within 200 m
     for k in MTA_TRANSFERS:
         a, b = k.split("|")
         if a != b and a in STATIONS and b in STATIONS:
