@@ -49,7 +49,7 @@
   .top > * { pointer-events:auto; }
   /* a solid band behind the phone's status bar, so the page doesn't scroll under the clock */
   body::before { content:""; position:fixed; left:0; right:0; top:0; z-index:4; pointer-events:none;
-                 height:calc(env(safe-area-inset-top) + 6px); background:linear-gradient(#05060a 75%, transparent); }
+                 height:env(safe-area-inset-top); background:#05060a; }
   .brand { display:none; align-items:center; gap:10px; font-size:18px; font-weight:700; letter-spacing:-.3px; white-space:nowrap; }
   .brand img { width:30px; height:30px; border-radius:8px; }
   .top .tabs { flex:1; min-width:0; }
@@ -86,8 +86,7 @@
 
   /* tabs: one scrollable pill bar */
   .tabs { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:2px; padding:3px; border-radius:99px;
-          background:rgba(24,25,32,.72); border:1px solid var(--edge); box-shadow:inset 0 1px 0 var(--hi), 0 8px 30px rgba(0,0,0,.35);
-          -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur); }
+          background:#16171d; border:1px solid rgba(255,255,255,.12); box-shadow:none; }  /* solid and crisp: no blur or soft shadow */
   .tabs button { min-width:0; font:inherit; font-size:14px; font-weight:600; color:var(--mute); background:none; border:0;
                  padding:8px 13px; border-radius:99px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;
                  -webkit-user-select:none; user-select:none; transition:background .2s, color .2s, transform .15s; }
