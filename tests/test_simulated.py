@@ -263,5 +263,30 @@ early = set(seq[:seq.index("R36N") + 1])
 check(r.get("board", {}).get("id") == "R36N" and bool(r["options"]) and all(o["alight"] not in early for o in r["options"])
       and seq[0] == "R42N" and bool(r["train"]["stops"][0]["lat"]), "Ride before boarding ignores stops before where you get on")
 
+# MTA alerts: only your plan's trains, in your direction
+q_south = {"id": "a1", "routes": ["Q"], "text": "Coney Island-Stillwell Av-bound [Q] trains are running with delays."}
+check(not server.alert_applies(q_south, [("N", "Astoria-Ditmars Blvd")]), "Alert on another line isn't sent")
+check(not server.alert_applies(q_south, [("Q", "96 St")]), "Alert for the other direction isn't sent")
+check(server.alert_applies(q_south, [("Q", "Coney Island-Stillwell Av")]), "Alert for your direction is sent")
+short = {"id": "a3", "routes": ["N"], "text": "Coney Island-bound [N] trains are delayed."}
+check(not server.alert_applies(short, [("N", "Astoria-Ditmars Blvd")]) and server.alert_applies(short, [("N", "Coney Island-Stillwell Av")]),
+      "Short direction names work (Coney Island-bound)")
+check(server.alert_applies({"id": "a2", "routes": ["Q"], "text": "[Q] trains are delayed."}, [("Q", "96 St")]),
+      "Alert with no direction is sent")
+
+# One ride per person: starting again replaces the old ride, so alerts go out once
+first = c.post("/api/rides", json={"kind": "any", "train": "R1", "dst": {"lat": 40.73, "lng": -73.99}}).json["id"]
+second = c.post("/api/rides", json={"kind": "any", "train": "R2", "dst": {"lat": 40.73, "lng": -73.99}}).json["id"]
+check(c.get(f"/api/rides/{first}").status_code == 404 and c.get(f"/api/rides/{second}").status_code == 200,
+      "A new ride replaces your old one")
+ALERTS["entity"] = [{"id": "x1", "alert": {"informed_entity": [{"route_id": "R"}],
+                     "header_text": {"translation": [{"language": "en", "text": "[R] trains are delayed."}]}}}]
+n = len(PUSHES)
+for k in server.RIDES.values():
+    k["sub"] = {"endpoint": "x", "keys": {}}
+refresh(); c.get(f"/api/rides/{second}"); refresh(); c.get(f"/api/rides/{second}")
+check(sum("MTA alert" in p["title"] for p in PUSHES[n:]) == 1, "An alert is sent once")
+ALERTS["entity"] = []
+
 print("\nAll passed." if not FAILED else f"\n{FAILED} failed.")
 sys.exit(1 if FAILED else 0)

@@ -614,8 +614,8 @@ def tick(rid):
     tc = TRIPS[r["trip"]]
     lines = set(tc["routes"])
     for a in get_alerts():
-        if a["text"] not in r["seen_alerts"] and lines & set(a["routes"]):
-            r["seen_alerts"].add(a["text"])
+        if a["id"] not in r["seen_alerts"] and lines & set(a["routes"]):
+            r["seen_alerts"].add(a["id"])
             emit(r, "MTA alert: " + ", ".join(a["routes"]), plain_alert(a["text"]), "alert")
 
     r["snap"], r["t"] = snap, now
@@ -692,7 +692,7 @@ def new_ride(trip_id, train_id, sub):
     with RIDES_LOCK:
         RIDES[rid] = {"trip": trip_id, "train": train_id, "sub": sub, "plan": None, "events": [],
                       "final": set(), "ever": set(), "miss": 0, "started": time.time(),
-                      "seen_alerts": {a["text"] for a in get_alerts()}}
+                      "seen_alerts": {a["id"] for a in get_alerts()}}
         tick(rid)
     ensure_watcher()
     return rid
@@ -776,11 +776,16 @@ def tick_any(rid):
         else:
             emit(r, f"Next stop: {router.station_label(nid)}. Stay on the {route}",
                  "Not worth getting off here right now. " + any_body(p), "final")
-    lines = {route} | {o["next_route"] for o in opts[:2] if o.get("next_route")}
+    # alerts only for the train you're on and the ones your plan switches to (not the alternatives)
+    by_id = {t["id"]: t for t in feed["trips"]}
+    def term(tid):
+        t = by_id.get(tid)
+        return router.station_label(t["seq"][-1][0]) if t and t.get("seq") else ""
+    legs = [(route, term(r["train"]))] + [(l["route"], term(l["trip"])) for l in (p or {}).get("legs", []) if l.get("trip")]
     for a in get_alerts():
-        if a["text"] not in r["seen_alerts"] and lines & set(a["routes"]):
-            r["seen_alerts"].add(a["text"])
-            emit(r, "MTA alert: " + ", ".join(a["routes"]), plain_alert(a["text"]), "alert")
+        if a["id"] not in r["seen_alerts"] and alert_applies(a, legs):
+            r["seen_alerts"].add(a["id"])
+            emit(r, "MTA alert: " + ", ".join(x for x in a["routes"] if x in {lr for lr, _ in legs}), plain_alert(a["text"]), "alert")
     later = [router.leg_path(feed["trips"], l) for l in (p or {}).get("legs", []) if l.get("trip")]
     r["snap"], r["t"] = {"found": True, "kind": "any", "train": res["train"], "options": opts[:4],
                          "board": res.get("board"), "later": [x for x in later if x],
@@ -794,7 +799,7 @@ def new_ride_any(train_id, dst, sub, board=None):
     with RIDES_LOCK:
         RIDES[rid] = {"kind": "any", "dst": dst, "egress": egress, "train": train_id, "sub": sub, "board": board,
                       "plan": None, "events": [], "final": set(), "ever": set(), "miss": 0,
-                      "started": time.time(), "seen_alerts": {a["text"] for a in get_alerts()}}
+                      "started": time.time(), "seen_alerts": {a["id"] for a in get_alerts()}}
         tick(rid)
     ensure_watcher()
     return rid
@@ -811,6 +816,27 @@ def plain_alert(text):
     text = re.sub(r"\]\s*\[", " ", text)
     text = re.sub(r"\[([^\]]{1,20})\]", r"\1", text)
     return " ".join(text.split())[:200]
+
+
+_STATION_NAMES = None
+
+
+def alert_applies(a, legs):
+    """Is this MTA alert about one of your trains? legs: [(route, terminal name)] of the train you're on
+    and the ones you'll switch to. MTA alerts carry only the line, so the direction comes from the text:
+    'Coney Island-Stillwell Av-bound [Q] trains…' doesn't concern a Q heading to 96 St."""
+    global _STATION_NAMES
+    mine = [(r, term) for r, term in legs if r in a["routes"]]
+    if not mine:
+        return False
+    if _STATION_NAMES is None:  # full names, plus the short forms MTA uses ("Coney Island", "Astoria", "Bay Ridge")
+        full = {v[0] for v in router.STATIONS.values()}
+        _STATION_NAMES = full | {n.split("-")[0] for n in full if "-" in n and len(n.split("-")[0]) >= 4}
+    low = a["text"].lower()
+    bound = {n.lower() for n in _STATION_NAMES if f"{n.lower()}-bound" in low}
+    if not bound:
+        return True  # no direction named (or "Manhattan-bound" etc.): keep it
+    return any(term.lower() in bound or term.split("-")[0].lower() in bound for _, term in mine)
 
 
 def get_alerts():
@@ -831,9 +857,9 @@ def get_alerts():
             text = next((tr["text"] for tr in a.get("header_text", {}).get("translation", [])
                          if tr.get("language") in ("en", None)), "")
             if text:
-                out.append({"routes": hit, "text": text})
+                out.append({"id": ent.get("id") or text, "routes": hit, "text": text})
     except Exception as e:
-        out = [{"routes": [], "text": f"Couldn't load alerts: {e}"}]
+        out = [{"id": "error", "routes": [], "text": f"Couldn't load alerts: {e}"}]
     _alert_cache.update(t=time.time(), data=out)
     return out
 
@@ -910,7 +936,12 @@ def api_rides_create():
     else:
         rid = new_ride(j["trip"], j["train"], j.get("sub"))
     with RIDES_LOCK:
-        RIDES[rid]["uid"] = accounts.session.get("uid")
+        uid = accounts.session.get("uid")
+        RIDES[rid]["uid"] = uid
+        # one ride per person (and per phone): starting again replaces the old ride, so alerts aren't sent twice
+        ep = (j.get("sub") or {}).get("endpoint")
+        for k in [k for k, x in RIDES.items() if k != rid and (x.get("uid") == uid or (ep and (x.get("sub") or {}).get("endpoint") == ep))]:
+            RIDES[rid]["seen_alerts"] |= RIDES.pop(k).get("seen_alerts", set())
         return jsonify(ride_state(rid))
 
 
