@@ -176,7 +176,8 @@
   .opt-times { font-size:19px; font-weight:700; letter-spacing:-.3px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .opt-times .to { color:var(--faint); font-weight:400; margin:0 6px; }
   .opt-times .lbl { color:#ffd60a; font-size:13px; font-weight:600; letter-spacing:0; margin-right:6px; }
-  .opt-dur { color:var(--mute); font-size:13px; white-space:nowrap; }
+  .opt-dur { color:var(--mute); font-size:13px; white-space:nowrap; text-align:right; }
+  .opt-in { color:#ffd60a; font-size:15px; font-weight:600; }  /* how soon to leave */
   .opt .chain { margin-top:6px; font-size:14px; }
   details.opt > summary { list-style:none; color:inherit; font-size:inherit; }
   details.opt > summary::-webkit-details-marker, .steps > summary::-webkit-details-marker { display:none; }
@@ -567,7 +568,7 @@ function optHTML(o) {
   const hurry = o.leave_by < data.now;
   return `<details class="opt"><summary>
       <div class="opt-top"><div class="opt-times">${hurry ? '<span class="lbl">Leave</span><span class="warn">now</span>' : `<span class="lbl">Leave by</span>${fmt(o.leave_by)}`}<span class="to">→</span>${fmt(o.door)}</div>
-        <div class="opt-dur">${mins(o.door - o.leave_by)} min</div></div>
+        <div class="opt-dur">${hurry ? '' : `<div class="opt-in">${mins(o.leave_by - data.now) <= 0 ? 'leave now' : `in ${mins(o.leave_by - data.now)} min`}</div>`}${mins(o.door - o.leave_by)} min trip</div></div>
       <div class="chain">${chainHTML(o, true)}${savesTag(o)}</div></summary>${detailsHTML(o)}</details>`;
 }
 
