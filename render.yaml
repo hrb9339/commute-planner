@@ -8,7 +8,13 @@ services:
     envVars:
       - key: GOOGLE_MAPS_API_KEY
         sync: false
-      - key: ACCESS_TOKEN
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
         sync: false
       - key: VAPID_EMAIL
         sync: false

@@ -1,7 +1,6 @@
 """
-Commute planner: Bay Ridge <-> NYU Econ, NYU Econ -> Jay St-MetroTech.
-Uses live MTA predictions to compare direct trains vs same-platform transfers
-(e.g. R -> D at 36 St), and tells you when to leave.
+Commute planner: door-to-door NYC subway trips on live MTA predictions, with no transfer penalty,
+"next stop" alerts while you ride, and user accounts (each user's home and saved trips).
 
 Run:  python server.py     then open http://localhost:5050
 """
@@ -41,10 +40,10 @@ def load_env():
 
 load_env()
 GOOGLE_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "")
+import accounts  # noqa: E402  (after load_env: it reads DATABASE_URL / SECRET_KEY)
 
 
 STOP_NAMES = json.loads((BASE / "stop_names.json").read_text(encoding="utf-8"))
-ACCESS_TOKEN = os.environ.get("ACCESS_TOKEN", "")
 
 
 def station(stop_id):
@@ -840,7 +839,13 @@ def get_alerts():
 # --------------------------------------------------------------------------- web
 
 app = Flask(__name__, static_folder=str(BASE / "static"))
-PUBLIC_PATHS = {"/healthz", "/sw.js", "/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"}
+from werkzeug.middleware.proxy_fix import ProxyFix  # noqa: E402
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)  # Render's proxy: real client IP and https
+accounts.init(app)
+# open without signing in: the page itself (it shows the sign-in screen), PWA files, and the sign-in API
+PUBLIC_PATHS = {"/", "/healthz", "/sw.js", "/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
+                "/api/auth/config", "/api/auth/signup", "/api/auth/login", "/api/auth/google", "/api/auth/google/redirect",
+                "/api/auth/logout"}
 
 
 @app.get("/healthz")
@@ -879,6 +884,8 @@ def api_push_key():
 
 @app.post("/api/push-test")  # sends a sample notification 5 s later, so there's time to lock the phone
 def api_push_test():
+    if accounts.limited(("push-test", accounts.session.get("uid")), 10, 600):
+        return accounts.too_many()
     sub = (request.get_json(force=True) or {}).get("sub")
     if not sub or not vapid().get("v"):
         return jsonify({"error": "push not available"}), 400
@@ -896,19 +903,25 @@ def api_rides_create():
             return jsonify({"error": "need train and dst"}), 400
         rid = new_ride_any(j["train"], {"name": d.get("name", "destination"), "lat": float(d["lat"]),
                                         "lng": float(d["lng"])}, j.get("sub"))
-        with RIDES_LOCK:
-            return jsonify(ride_state(rid))
-    if j.get("trip") not in TRIPS or not j.get("train"):
+    elif j.get("trip") not in TRIPS or not j.get("train"):
         return jsonify({"error": "need trip and train"}), 400
-    rid = new_ride(j["trip"], j["train"], j.get("sub"))
+    else:
+        rid = new_ride(j["trip"], j["train"], j.get("sub"))
     with RIDES_LOCK:
+        RIDES[rid]["uid"] = accounts.session.get("uid")
         return jsonify(ride_state(rid))
+
+
+def my_ride(rid):
+    """The ride if it exists and is yours (someone else's ride id looks the same as a missing one)."""
+    r = RIDES.get(rid)
+    return r if r and r.get("uid") == accounts.session.get("uid") else None
 
 
 @app.get("/api/rides/<rid>")
 def api_rides_get(rid):
     with RIDES_LOCK:
-        if rid not in RIDES:
+        if not my_ride(rid):
             return jsonify({"error": "no such ride (server restarted?)"}), 404
         if time.time() - RIDES[rid].get("t", 0) > 10:
             tick(rid)
@@ -918,7 +931,7 @@ def api_rides_get(rid):
 @app.post("/api/rides/<rid>/train")
 def api_rides_train(rid):
     with RIDES_LOCK:
-        if rid not in RIDES:
+        if not my_ride(rid):
             return jsonify({"error": "no such ride"}), 404
         r = RIDES[rid]
         r.update(train=request.get_json(force=True)["train"], plan=None, miss=0)
@@ -930,26 +943,19 @@ def api_rides_train(rid):
 @app.delete("/api/rides/<rid>")
 def api_rides_delete(rid):
     with RIDES_LOCK:
-        RIDES.pop(rid, None)
+        if my_ride(rid):
+            RIDES.pop(rid, None)
     return jsonify({"ok": True})
 
 
 @app.before_request
-def check_token():
-    """If ACCESS_TOKEN is set (do this when hosting online), require it once via ?token=..., then a cookie."""
-    if not ACCESS_TOKEN or request.path in PUBLIC_PATHS:
+def need_login():
+    """Everything except the page, PWA files and the sign-in API needs a signed-in user."""
+    if request.path in PUBLIC_PATHS or request.path.startswith("/static/"):
         return None
-    if request.cookies.get("token") == ACCESS_TOKEN or request.args.get("token") == ACCESS_TOKEN:
-        return None
-    return ("Private. Open this page once with ?token=YOUR_TOKEN at the end of the address.", 401)
-
-
-@app.after_request
-def remember_token(resp):
-    if ACCESS_TOKEN and request.args.get("token") == ACCESS_TOKEN:
-        resp.set_cookie("token", ACCESS_TOKEN, max_age=3600 * 24 * 365, httponly=True,
-                        secure=request.is_secure, samesite="Lax")
-    return resp
+    if accounts.current_user() is None:
+        return jsonify({"error": "Sign in first."}), 401
+    return None
 
 
 @app.get("/api/ride")
@@ -994,6 +1000,8 @@ def api_any_plan():
     f, t = request.args.get("from", ""), request.args.get("to", "")
     if not f or not t:
         return jsonify({"error": "Enter both From and To."}), 400
+    if accounts.limited(("plan", accounts.session.get("uid")), 120, 600):  # auto-refresh is ~20 per 10 min
+        return accounts.too_many()
     try:
         src, dst = router.geocode(f, GOOGLE_KEY), router.geocode(t, GOOGLE_KEY)
     except Exception as e:
@@ -1008,6 +1016,9 @@ def api_any_plan():
            "buffer_min": CONFIG["arrival_buffer_min"], "refresh_seconds": CONFIG["refresh_seconds"],
            "walk_source": "Google Maps" if GOOGLE_KEY else "estimated from distance (no Google key)", **res}
     _any_cache[k] = out
+    if len(_any_cache) > 500:  # many users: keep only recent plans
+        for old in [x for x, v in _any_cache.items() if time.time() - v["now"] > 60]:
+            _any_cache.pop(old, None)
     return jsonify(out)
 
 
@@ -1056,11 +1067,6 @@ def api_alerts():
     want = set((request.args.get("routes") or ",".join(CONFIG["alert_routes"])).split(","))
     return jsonify([a for a in get_alerts() if want & set(a["routes"])])
 
-
-@app.post("/api/refresh-walks")
-def api_refresh_walks():
-    WALK_CACHE.unlink(missing_ok=True)
-    return jsonify({t["id"]: walk_times(t)[1] for t in CONFIG["trips"]})
 
 
 if __name__ == "__main__":

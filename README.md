@@ -2,9 +2,10 @@
 
 A small web app that reads live MTA predictions for **every subway line**.
 
-- **Your tabs:** To NYU Econ, To Home, To Jay St. These are tuned trips with your stations, exits and switch points. NYU Econ is 19 W 4th St.
+- **Accounts:** sign up with email and password, or **Sign in with Google**. You stay signed in until you tap **Sign out** in Settings. Your home and tabs are saved to your account, so they follow you to every device.
+- **Your tabs:** **Home** (from wherever you are to the home you set in Settings), **Next trains**, any trips you save, and **+ New**. Tap your avatar for Settings: name, home, password, test notification, sign out.
 - **Next trains:** a live arrivals board for any station, like the screens on the platform. **Near me** follows your location and switches to the nearest station when you get to a new one (no notifications, the board just updates). You can also search a station by name (e.g. "atlantic", "36 st r", "w 4") or tap a nearby one. Big stations show all their lines together, with which platform each train uses.
-- **Anywhere +:** type any From and To in NYC (address, place name, or **My location**). It searches every line, with up to 2 switches, the same way as your tabs: soonest arrival at the door wins, with no penalty for switching. Tap **Save as tab** to keep a trip next to your others. Saved tabs live in your phone's browser.
+- **Anywhere +:** type any From and To in NYC (address, place name, or **My location**). It searches every line, with up to 2 switches, the same way as your tabs: soonest arrival at the door wins, with no penalty for switching. Tap **Save as tab** to keep a trip next to your others. Hold a tab to rename, edit, delete or drag it.
 
 - **Before you leave:** pick **Leave** (fastest from now, or from a time you set) or **Arrive by** (it tells you when to leave). The main card shows just the answer: "Leave in 10 min", your arrival time, and the trains (e.g. R › N, Switch at 59 St). Tap **Steps** for the walk-by-walk and train-by-train detail. Up to 4 **Other options** sit below as one-line cards; tap one to open it. Each option compares staying on with switching, e.g. R → D at 36 St, and shows "saves X min".
 - **Screen:** fills the screen on a phone (one column) and on a laptop (two columns). Service alerts are folded into one line showing the affected lines; tap to read them.
@@ -43,11 +44,13 @@ Open http://localhost:5050. On your phone on the same Wi-Fi (or your phone's hot
 ## 2. Host it for free (Render) to use it on your phone
 1. Put the project in a **private** GitHub repo (this one is `hrb9339/commute-planner`). `.env` is git-ignored, so your key won't be uploaded.
 2. On https://render.com, go to **New → Blueprint** and pick the repo. It reads `render.yaml`.
-3. When asked, fill in the two settings:
+3. When asked, fill in the settings:
    - `GOOGLE_MAPS_API_KEY`: your key
-   - `ACCESS_TOKEN`: any long random password you make up, e.g. `bayridge-9f3k2q7x`
-4. Once it's deployed, open on your phone: `https://<your-app>.onrender.com/?token=<your ACCESS_TOKEN>`
-   This saves a cookie on your phone, so after that the plain address works. Anyone without the token gets "Private."
+   - `DATABASE_URL`: the connection string of a free **Neon** Postgres database (neon.tech → new project → Connection string). Accounts are stored here.
+   - `SECRET_KEY`: a long random string (`python -c "import secrets;print(secrets.token_urlsafe(48))"`). It signs the sign-in cookie; changing it signs everyone out.
+   - `GOOGLE_CLIENT_ID` (optional): an OAuth **Web application** client ID from Google Cloud → APIs & Services → Credentials. Authorized JavaScript origin: `https://<your-app>.onrender.com`; redirect URI: `https://<your-app>.onrender.com/api/auth/google/redirect`. Without it, the Google button is hidden.
+   The app won't start on Render without `DATABASE_URL` and `SECRET_KEY`.
+4. Once it's deployed, open `https://<your-app>.onrender.com` on your phone and create an account.
 5. **For lock-screen alerts:**
    - **iPhone (iOS 16.4+):** in Safari, tap Share → **Add to Home Screen**, then open the app **from the home-screen icon** (alerts don't work in a Safari tab). Start a ride and tap **Allow** when asked about notifications.
    - **Android (Chrome):** start a ride and tap **Allow**. Adding it to your home screen is optional.

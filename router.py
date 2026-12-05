@@ -120,6 +120,13 @@ def haversine(a_lat, a_lng, b_lat, b_lng):
     return 2 * R * math.asin(math.sqrt(h))
 
 
+def trim(cache, cap=5000):
+    """Many users: drop the oldest half of a cache once it's big (dicts keep insertion order)."""
+    if len(cache) > cap:
+        for k in list(cache)[:cap // 2]:
+            cache.pop(k, None)
+
+
 def geocode(text, key):
     """'lat,lng' or an address/place name -> {name, lat, lng}."""
     t = text.strip()
@@ -131,6 +138,7 @@ def geocode(text, key):
         pass
     if t in _geo_cache:
         return _geo_cache[t]
+    trim(_geo_cache)
     if not key:
         raise ValueError("Addresses need a Google Maps key. You can also use 'my location' or type lat,lng.")
     res = None
@@ -189,6 +197,7 @@ def walk_seconds(points_from, points_to, S, key):
                 out[(i, j)] = haversine(*a, *b) * S.detour / S.speed  # estimate, maybe refined below
                 todo_o.append(i); todo_d.append(j)
     if key and todo_o:
+        trim(_walk_cache)
         oi, dj = sorted(set(todo_o)), sorted(set(todo_d))
         wp = lambda p: {"waypoint": {"location": {"latLng": {"latitude": p[0], "longitude": p[1]}}}}
         try:

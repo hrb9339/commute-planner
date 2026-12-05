@@ -3,115 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Commute planner</title>
+<title>Commute</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Commute">
-<meta name="theme-color" content="#05060a">
+<meta name="theme-color" content="#050505">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json?v=3">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3">
 <link rel="icon" href="/icon-192.png?v=3">
 <style>
-  /* Liquid-glass dark theme. No web fonts or libraries: system font, CSS only. */
+  /* Sleek dark theme with the icon's amber as the accent. System font, CSS only, no libraries. */
   :root {
-    --ink:#f5f5f7; --mute:rgba(235,235,245,.6); --faint:rgba(235,235,245,.35);
-    --glass:rgba(255,255,255,.07); --glass-2:rgba(255,255,255,.12); --edge:rgba(255,255,255,.14);
-    --hi:rgba(255,255,255,.22); --line:rgba(255,255,255,.08);
-    --good:#30d158; --warn:#ff9f0a; --bad:#ff453a; --r:22px;
+    --bg:#050505; --card:#0f0f11; --card-2:#17171a; --card-3:#202024; --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.12);
+    --ink:#f5f5f7; --mute:rgba(235,235,245,.62); --faint:rgba(235,235,245,.36);
+    --amber:#F6BC26; --amber-soft:rgba(246,188,38,.14); --good:#30d158; --warn:#ff9f0a; --bad:#ff453a; --r:20px;
     color-scheme: dark;
   }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
   /* app-like: holding doesn't select text or pop the iOS copy menu (text boxes still can) */
   body { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
   input, textarea { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
-  html { background:#000; }
+  html { background:var(--bg); }
   body {
     margin:0; min-height:100vh; color:var(--ink);
     font:15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     -webkit-font-smoothing:antialiased;
     background:
-      radial-gradient(60vmax 50vmax at 10% -10%, rgba(0,57,166,.45), transparent 60%),
-      radial-gradient(50vmax 40vmax at 110% 20%, rgba(255,99,25,.28), transparent 60%),
-      radial-gradient(60vmax 50vmax at 50% 120%, rgba(185,51,173,.25), transparent 60%),
-      #05060a;
+      radial-gradient(80vmax 46vmax at 50% -12%, rgba(246,188,38,.11), transparent 62%),
+      radial-gradient(60vmax 40vmax at 100% 110%, rgba(246,140,38,.06), transparent 60%),
+      var(--bg);
     background-attachment:fixed;
   }
-  main { padding:calc(env(safe-area-inset-top) + 18px) max(12px, env(safe-area-inset-right))
-                calc(32px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-  /* solid band behind the phone's status bar so scrolled content doesn't show through under the clock */
-  body::before { content:""; position:fixed; left:0; right:0; top:0; z-index:6; pointer-events:none;
-                 height:calc(env(safe-area-inset-top) + 10px); background:linear-gradient(#05060a 70%, transparent); }
+  main { padding:0 max(14px, env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+
+  /* header: tabs + your avatar; a dark blurred strip that stays on top, below the status bar */
+  .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px;
+         margin:0 calc(-1 * max(14px, env(safe-area-inset-left))); padding:calc(env(safe-area-inset-top) + 14px) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+         background:linear-gradient(rgba(5,5,5,.94), rgba(5,5,5,.78)); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+         border-bottom:1px solid var(--line); }
+  .brand { display:none; align-items:center; gap:10px; font-size:18px; font-weight:700; letter-spacing:-.3px; white-space:nowrap; }
+  .brand img { width:30px; height:30px; border-radius:8px; }
+  .top .tabs { flex:1; min-width:0; }
+  .avatar { flex:none; width:36px; height:36px; border-radius:50%; border:0; cursor:pointer; display:grid; place-items:center;
+            font-family:inherit; font-size:15px; font-weight:600; line-height:1; color:#000; background:var(--amber); box-shadow:0 0 0 3px rgba(246,188,38,.18); }
+  .avatar.lg { width:56px; height:56px; font-size:22px; cursor:default; }
+  #status { margin:12px 2px 0; font-size:12px; color:var(--faint); }
 
   /* layout: phones get one column in this order; wide screens get two columns */
-  .top { position:sticky; top:calc(env(safe-area-inset-top) + 12px); z-index:5; display:flex; align-items:center; gap:16px; }
-  .brand { display:none; font-size:20px; font-weight:800; letter-spacing:-.4px; white-space:nowrap; }
-  .top .tabs { flex:1; min-width:0; }
   .cols { display:flex; flex-direction:column; }
   .col-a, .col-b { display:contents; }
   #ride { order:1 } #picker { order:2 } #stCard { order:3 } #stBoard { order:4 } #anyCard { order:5 }
   #planCard { order:6 } #optsCard { order:7 } #alertsCard { order:8 } #walkCard { order:9 }
   @media (min-width: 900px) {
-    main { padding:20px 28px 40px; }
-    .brand { display:block; }
-    .cols { display:grid; grid-template-columns:minmax(360px, 5fr) minmax(0, 7fr); gap:0 18px; align-items:start; }
+    main { padding:0 28px 40px; }
+    .top { margin:0 -28px; padding:14px 28px; gap:18px; }
+    .brand { display:flex; }
+    .cols { display:grid; grid-template-columns:minmax(360px, 5fr) minmax(0, 7fr); gap:0 16px; align-items:start; }
     .col-a, .col-b { display:block; min-width:0; }
-    #opts { display:grid; grid-template-columns:repeat(auto-fill, minmax(360px, 1fr)); gap:8px; align-items:start; }
+    #opts { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:8px; align-items:start; }
     #opts .opt + .opt { margin-top:0; }
     .board-dirs { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:0 28px; }
   }
   @media (min-width: 1500px) { .cols { grid-template-columns:minmax(420px, 4fr) minmax(0, 8fr); } }
 
-  /* glass surfaces */
-  .card, .tabs, .chip, button.plain, input.wide, input[type=time], select {
-    background:var(--glass);
-    -webkit-backdrop-filter:blur(24px) saturate(170%); backdrop-filter:blur(24px) saturate(170%);
-    border:1px solid var(--edge);
-    box-shadow:inset 0 1px 0 var(--hi), 0 8px 30px rgba(0,0,0,.25);
-  }
-  .card { border-radius:var(--r); padding:16px; margin-top:12px; }
+  /* surfaces */
+  .card { background:linear-gradient(180deg, rgba(255,255,255,.025), transparent 40%), var(--card); border:1px solid var(--line);
+          border-radius:var(--r); padding:18px; margin-top:12px; overflow:hidden; }
+  .card-title { font-size:13px; font-weight:600; color:var(--mute); text-transform:uppercase; letter-spacing:.06em; }
 
-  /* tabs: one scrollable glass pill bar */
-  .tabs { display:flex; gap:4px; padding:4px; border-radius:99px; overflow-x:auto; scrollbar-width:none; }
+  /* tabs: one scrollable pill bar */
+  .tabs { display:flex; gap:2px; padding:3px; border-radius:99px; overflow-x:auto; scrollbar-width:none; background:var(--card-2); border:1px solid var(--line); }
   .tabs::-webkit-scrollbar { display:none; }
   .tabs button { flex:none; font:inherit; font-size:14px; font-weight:600; color:var(--mute); background:none; border:0;
-                 padding:8px 14px; border-radius:99px; cursor:pointer; white-space:nowrap; transition:.2s; }
-  .tabs button.on { color:#000; background:rgba(255,255,255,.92); box-shadow:0 2px 10px rgba(0,0,0,.3); }
+                 padding:8px 14px; border-radius:99px; cursor:pointer; white-space:nowrap;
+                 -webkit-touch-callout:none; -webkit-user-select:none; user-select:none;   /* hold = tab menu */
+                 transition:transform .25s ease, background .2s, color .2s; }
+  .tabs button.on { color:#000; background:var(--amber); }
   .tabs button.add { color:var(--ink); }
   .tabs button.add.on { color:#000; }
-  .tabs button { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }  /* hold = tab menu, not text select */
-
-  /* hold-a-tab menu, iOS style: tab lifts, screen blurs, glass menu springs out under it */
-  .tabs button { transition:transform .25s ease, background .2s, color .2s; }
   .tabs button.pressing { transform:scale(.92); }
   .tabs button.drag-src { opacity:0; }
   .tab-ghost { position:fixed; z-index:40; margin:0; pointer-events:none; font:inherit; font-size:14px; font-weight:600; padding:8px 14px;
-               border:0; border-radius:99px; white-space:nowrap; background:rgba(255,255,255,.96); color:#000;
-               box-shadow:0 12px 34px rgba(0,0,0,.55); transform:scale(1.12); }
+               border:0; border-radius:99px; white-space:nowrap; background:var(--amber); color:#000;
+               box-shadow:0 12px 34px rgba(0,0,0,.6); transform:scale(1.12); }
+
+  /* hold-a-tab menu, iOS style: tab lifts, screen blurs, glass menu springs out under it */
   #ctx { position:fixed; inset:0; z-index:30; }
-  #ctx[hidden] { display:none; }
-  .ctx-dim { position:absolute; inset:0; background:rgba(0,0,0,.3); opacity:0; transition:opacity .25s;
+  .ctx-dim { position:absolute; inset:0; background:rgba(0,0,0,.35); opacity:0; transition:opacity .25s;
              -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
   #ctx.open .ctx-dim { opacity:1; }
   .ctx-lift { position:fixed; margin:0; font:inherit; font-size:14px; font-weight:600; padding:8px 14px; border-radius:99px; border:0;
-              white-space:nowrap; background:rgba(255,255,255,.96); color:#000; box-shadow:0 12px 34px rgba(0,0,0,.55);
+              white-space:nowrap; background:var(--amber); color:#000; box-shadow:0 12px 34px rgba(0,0,0,.6);
               transition:transform .35s cubic-bezier(.34,1.56,.64,1), opacity .2s; }
   #ctx.open .ctx-lift { transform:scale(1.12); }
   .ctx-menu { position:fixed; width:250px; border-radius:14px; overflow:hidden; opacity:0; transform:scale(.3);
-              background:rgba(44,44,50,.78); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%);
+              background:rgba(44,44,50,.8); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%);
               box-shadow:0 22px 60px rgba(0,0,0,.55); transition:transform .4s cubic-bezier(.32,1.35,.6,1), opacity .2s; }
   #ctx.open .ctx-menu { opacity:1; transform:scale(1); }
   .ctx-menu button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; padding:12px 16px;
                      font:inherit; font-size:16px; color:var(--ink); background:none; border:0; text-align:left; cursor:pointer; }
   .ctx-menu button + button { border-top:.5px solid rgba(255,255,255,.14); }
   .ctx-menu button:active { background:rgba(255,255,255,.12); }
-  .ctx-menu button[hidden] { display:none; }
   .ctx-menu .danger, .ios-alert-btns .danger { color:var(--bad); }
   .ctx-menu svg { width:19px; height:19px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  /* iOS alert (rename / delete) */
   .ios-alert { position:fixed; left:50%; top:40%; width:270px; border-radius:14px; overflow:hidden; text-align:center;
                opacity:0; pointer-events:none; transform:translate(-50%,-50%) scale(1.12); transition:transform .25s, opacity .2s;
-               background:rgba(44,44,50,.88); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%); }
+               background:rgba(44,44,50,.9); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%); }
   #ctx.alerting .ios-alert { opacity:1; pointer-events:auto; transform:translate(-50%,-50%) scale(1); }
   #ctx.alerting .ctx-menu, #ctx.alerting .ctx-lift { opacity:0; pointer-events:none; }
   .ios-alert-body { padding:18px 16px 14px; display:grid; gap:4px; }
@@ -119,32 +118,36 @@
   .ios-alert-body .sub { font-size:13px; }
   .ios-alert input { margin-top:10px; font:inherit; font-size:16px; padding:7px 9px; border-radius:8px; outline:none; color:var(--ink);
                      border:.5px solid rgba(255,255,255,.22); background:rgba(0,0,0,.35); }
-  .ios-alert input[hidden] { display:none; }
   .ios-alert-btns { display:flex; border-top:.5px solid rgba(255,255,255,.16); }
   .ios-alert-btns button { flex:1; padding:12px; font:inherit; font-size:17px; color:#0a84ff; background:none; border:0; cursor:pointer; }
   .ios-alert-btns button + button { border-left:.5px solid rgba(255,255,255,.16); font-weight:600; }
   .ios-alert-btns button:active { background:rgba(255,255,255,.1); }
 
   .sub { color:var(--mute); font-size:13px; }
-  #status { margin:10px 4px 0; font-size:12px; color:var(--faint); }
-  .big { font-size:clamp(26px, 8vw, 34px); font-weight:700; letter-spacing:-.8px; line-height:1.1; }
+  .big { font-size:clamp(26px, 8vw, 36px); font-weight:700; letter-spacing:-.9px; line-height:1.08; }
   .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   b { font-weight:600; }
+  .err { color:var(--bad); font-size:13px; min-height:18px; }
+  .ok { color:var(--good); }
 
   /* controls */
-  button.plain, .chip { font:inherit; font-size:14px; color:var(--ink); padding:8px 14px; border-radius:99px; cursor:pointer; box-shadow:inset 0 1px 0 var(--hi); }
-  button.plain:active, .chip:active { transform:scale(.97); }
-  .chip.on, button.plain.on { background:rgba(255,255,255,.92); color:#000; }
-  .small { font-size:12px; padding:5px 11px; margin-top:8px; }
-  input.wide, input[type=time], select { font:inherit; color:var(--ink); border-radius:14px; padding:10px 12px; box-shadow:inset 0 1px 0 var(--hi); outline:none; }
-  input.wide { flex:1; min-width:0; }
-  input.wide::placeholder { color:var(--faint); }
-  input:focus, select:focus { border-color:rgba(255,255,255,.35); }
-  select { -webkit-appearance:none; appearance:none; padding-right:28px;
-           background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);
-           background-position:calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size:5px 5px; background-repeat:no-repeat; }
+  .btn, button.plain, .chip { font:inherit; font-size:14px; font-weight:500; color:var(--ink); padding:9px 15px; border-radius:99px; cursor:pointer;
+         background:var(--card-2); border:1px solid var(--line-2); transition:transform .1s, background .2s; }
+  .btn:active, button.plain:active, .chip:active { transform:scale(.97); }
+  .btn.primary { background:var(--amber); color:#000; border-color:transparent; font-weight:600; }
+  .btn.primary:disabled { opacity:.6; }
+  .btn.danger { color:var(--bad); }
+  .btn.wide { width:100%; padding:13px; font-size:16px; }
+  .chip.on, button.plain.on { background:var(--ink); color:#000; border-color:transparent; }
+  .small { font-size:12px; padding:6px 12px; margin-top:8px; }
+  .field, input.wide, input[type=time] { font:inherit; font-size:16px; color:var(--ink); background:var(--card-2); border:1px solid var(--line-2);
+         border-radius:12px; padding:11px 13px; outline:none; transition:border-color .2s; }
+  input.wide, .field.grow { flex:1; min-width:0; }
+  .field::placeholder, input.wide::placeholder { color:var(--faint); }
+  .field:focus, input.wide:focus, input[type=time]:focus { border-color:rgba(246,188,38,.55); }
   details summary { cursor:pointer; color:var(--mute); font-size:13px; list-style:none; }
-  code { font-size:12px; background:var(--glass-2); padding:1px 5px; border-radius:6px; }
+  details summary::-webkit-details-marker { display:none; }
+  code { font-size:12px; background:var(--card-3); padding:1px 5px; border-radius:6px; }
 
   /* MTA route symbols: colors from the MTA GTFS routes.txt, Helvetica-style bold, express = diamond */
   .bullet { --c:#808183; --t:#fff; display:inline-flex; width:24px; height:24px; border-radius:50%; flex:none;
@@ -163,95 +166,158 @@
   .line-pick { padding:2px; border:0; background:none; border-radius:50%; cursor:pointer; transition:opacity .2s, transform .2s; }
   .line-pick .bullet { width:28px; height:28px; font-size:16px; }
   .line-pick:active { transform:scale(.9); }
-  .line-pick.on { box-shadow:0 0 0 2px #fff; }
-  .line-pick.off { opacity:.25; }
+  .line-pick.on { box-shadow:0 0 0 2px var(--ink); }
+  .line-pick.off { opacity:.22; }
 
-  /* leave at / arrive by toggle */
-  .seg { display:inline-flex; padding:3px; border-radius:99px; background:var(--glass); border:1px solid var(--edge);
-         box-shadow:inset 0 1px 0 var(--hi); }
+  /* leave / arrive by toggle */
+  .seg { display:inline-flex; padding:3px; border-radius:99px; background:var(--card-2); border:1px solid var(--line); }
   .seg button { font:inherit; font-size:14px; font-weight:600; border:0; background:none; color:var(--mute);
                 padding:7px 14px; border-radius:99px; cursor:pointer; transition:.2s; }
-  .seg button.on { background:rgba(255,255,255,.92); color:#000; }
+  .seg button.on { background:var(--card-3); color:var(--ink); box-shadow:0 1px 0 rgba(255,255,255,.08) inset, 0 2px 8px rgba(0,0,0,.4); }
+
+  /* where this tab goes */
+  .route-line { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--mute); margin-bottom:14px; min-width:0; }
+  .route-line .dot { width:8px; height:8px; border-radius:50%; background:var(--amber); flex:none; box-shadow:0 0 0 3px var(--amber-soft); }
+  .route-line span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .route-line .arrow { color:var(--faint); flex:none; }
 
   /* recommendation */
   .hero-grid { display:flex; justify-content:space-between; align-items:flex-end; gap:6px 16px; flex-wrap:wrap; }
   .hero-grid .right { text-align:right; margin-left:auto; }
-  .hero-grid .big { font-size:clamp(24px, 7vw, 34px); }
+  .hero-grid .big { font-size:clamp(26px, 7.4vw, 38px); }
+  .hero-grid .right .big { color:var(--amber); }
   .eyebrow { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--faint); margin-bottom:2px; }
-  .chain { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .chain { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:12px; }
   .chain .sep { color:var(--faint); font-weight:700; }
+  .setup .row { margin-top:12px; flex-wrap:nowrap; }
 
   /* options list */
-  .opt { padding:12px 14px; border-radius:16px; background:rgba(255,255,255,.04); overflow-wrap:anywhere; }
+  .opt { padding:13px 15px; border-radius:16px; background:var(--card-2); border:1px solid var(--line); overflow-wrap:anywhere; }
   .opt + .opt { margin-top:8px; }
-  .opt.pick { background:rgba(48,209,88,.12); box-shadow:inset 0 0 0 1px rgba(48,209,88,.4); }
   .opt-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:2px 10px; }
   .opt-times { font-size:19px; font-weight:700; letter-spacing:-.3px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .opt-times .to { color:var(--faint); font-weight:400; margin:0 6px; }
-  .opt-times .lbl { color:#ffd60a; font-size:13px; font-weight:600; letter-spacing:0; margin-right:6px; }
+  .opt-times .lbl { color:var(--amber); font-size:13px; font-weight:600; letter-spacing:0; margin-right:6px; }
   .opt-dur { color:var(--mute); font-size:13px; white-space:nowrap; }
   .opt-sub { margin-top:4px; display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
-  .opt-in { color:#ffd60a; font-size:14px; font-weight:600; }  /* how soon to leave */
-  .opt .chain { margin-top:6px; font-size:14px; }
+  .opt-in { color:var(--amber); font-size:14px; font-weight:600; }  /* how soon to leave */
+  .opt .chain { margin-top:8px; color:var(--mute); font-size:13px; }
   details.opt > summary { list-style:none; color:inherit; font-size:inherit; }
-  details.opt > summary::-webkit-details-marker, .steps > summary::-webkit-details-marker { display:none; }
-  details.opt[open] { background:rgba(255,255,255,.07); }
-  .opt .chain { color:var(--mute); font-size:13px; }
+  details.opt[open] { background:var(--card-3); }
   .steps > summary { margin-top:14px; }
   .steps > summary::before { content:'▸ '; } .steps[open] > summary::before { content:'▾ '; }
   #alertsCard summary { display:flex; align-items:center; gap:10px; color:var(--ink); font-size:15px; }
   #alertsCard summary .bullet { width:20px; height:20px; font-size:12px; }
-  #onTrainBtn, #testPushBtn { margin-top:14px; }
+  #onTrainBtn { margin-top:16px; }
   #planCard > .row { flex-wrap:nowrap; }
-  #planCard input[type=time] { flex:1; min-width:0; max-width:170px; padding:10px; }
+  #planCard input[type=time] { flex:1; min-width:0; max-width:170px; padding:9px 10px; font-size:15px; }
   #planCard input[type=time]::-webkit-calendar-picker-indicator { display:none; }
   #planCard .seg button { padding:7px 12px; }
   #nowBtn { padding:8px 12px; }
-  .legs { margin-top:8px; display:grid; gap:6px; font-size:13px; color:var(--mute); }
+  .legs { margin-top:10px; display:grid; gap:7px; font-size:13px; color:var(--mute); }
   .leg { display:flex; gap:8px; align-items:center; }
   .leg .bullet { width:20px; height:20px; font-size:12px; }
   .leg b { color:var(--ink); font-weight:500; }
   .walkico { width:20px; height:20px; flex:none; border:2px dashed var(--faint); border-radius:50%; }
-  .opt .note { margin-top:8px; font-size:13px; color:var(--mute); }
-  .tag { font-size:11px; padding:2px 8px; border-radius:99px; background:var(--glass-2); white-space:nowrap; color:var(--mute); }
+  .opt .note, .note { margin-top:8px; font-size:13px; color:var(--mute); }
+  .tag { font-size:11px; padding:2px 8px; border-radius:99px; background:var(--card-3); white-space:nowrap; color:var(--mute); }
   .tag.good { color:var(--good); background:rgba(48,209,88,.14); } .tag.warn { color:var(--warn); background:rgba(255,159,10,.14); }
   .good { color:var(--good); } .warn { color:var(--warn); } .mute { color:var(--mute); }
-  .est { opacity:.45; }
   .alert { padding:10px 0; display:flex; gap:10px; align-items:flex-start; }
   .alert + .alert { border-top:1px solid var(--line); }
 
   /* ride card */
-  .ride { background:rgba(255,255,255,.1); border-color:rgba(255,255,255,.25); }
-  .ride .verdict { font-size:32px; font-weight:800; letter-spacing:-.8px; line-height:1.1; }
+  .ride { border-color:rgba(246,188,38,.35); background:linear-gradient(180deg, rgba(246,188,38,.08), transparent 60%), var(--card); }
+  .ride .verdict { font-size:30px; font-weight:800; letter-spacing:-.8px; line-height:1.1; }
   .ride .verdict.switch { color:var(--good); }
-  .banner { margin-top:12px; padding:12px 14px; border-radius:16px; background:rgba(255,159,10,.16);
+  .banner { margin-top:12px; padding:12px 14px; border-radius:16px; background:rgba(255,159,10,.14);
             box-shadow:inset 0 0 0 1px rgba(255,159,10,.45); animation:pulse 1s ease-in-out 3; }
-  .banner.final { background:rgba(48,209,88,.14); box-shadow:inset 0 0 0 1px rgba(48,209,88,.45); }
+  .banner.final { background:rgba(48,209,88,.12); box-shadow:inset 0 0 0 1px rgba(48,209,88,.45); }
   @keyframes pulse { 50% { transform:scale(1.015); } }
   .xfer { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
   .conn { display:flex; justify-content:space-between; gap:8px; font-size:14px; padding:3px 0; }
   .conn > span:last-child { white-space:nowrap; }
-  .card { overflow:hidden; }
   .stops { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--faint); margin-top:10px; }
   .stops .x { color:var(--ink); font-weight:600; }
-  .pick-train, .sugg { display:block; width:100%; text-align:left; margin-top:6px; border-radius:16px !important; }
+  .pick-train, .sugg { display:block; width:100%; text-align:left; margin-top:6px; border-radius:14px !important; }
 
   /* station board */
-  .board-dir { margin-top:16px; }
+  .board-dir { margin-top:18px; }
   .board-dir h3 { font-size:13px; font-weight:600; margin:0; color:var(--ink); }
   .board-dir .hint { font-size:11px; color:var(--faint); margin-bottom:4px; }
-  .arr { display:grid; grid-template-columns:auto 1fr auto; gap:2px 12px; align-items:center; padding:10px 0; }
+  .arr { display:grid; grid-template-columns:auto 1fr auto; gap:2px 12px; align-items:center; padding:11px 0; }
   .arr + .arr { border-top:1px solid var(--line); }
   .arr .bullet { width:30px; height:30px; font-size:18px; }
   .arr .when { text-align:right; font-weight:700; font-size:22px; line-height:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
   .arr .when small { display:block; font-weight:400; font-size:11px; color:var(--faint); margin-top:3px; }
   .arr .due { color:var(--good); }
+
+  /* sign-in screen */
+  #auth { min-height:100vh; display:grid; place-items:center;
+          padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px); }
+  .auth-box { width:min(380px, 100%); text-align:center; }
+  .auth-icon { width:84px; height:84px; border-radius:20px; box-shadow:0 18px 50px rgba(246,188,38,.22), 0 0 0 1px rgba(255,255,255,.08); }
+  .auth-box h1 { margin:18px 0 4px; font-size:30px; letter-spacing:-.8px; }
+  .auth-box > .sub { margin:0 0 26px; font-size:15px; }
+  .auth-seg { width:100%; margin-bottom:14px; }
+  .auth-seg button { flex:1; }
+  #authForm { display:grid; gap:10px; text-align:left; }
+  #authForm .btn { margin-top:4px; }
+  .or { display:flex; align-items:center; gap:12px; margin:18px 0; color:var(--faint); font-size:12px; }
+  .or::before, .or::after { content:""; flex:1; height:1px; background:var(--line-2); }
+  #gBtn { display:flex; justify-content:center; min-height:44px; }
+  .fine { margin-top:22px; font-size:12px; color:var(--faint); }
+
+  /* settings: slides up over the app */
+  #settings { position:fixed; inset:0; z-index:25; background:rgba(0,0,0,.5); opacity:0; transition:opacity .28s; }
+  #settings.open { opacity:1; }
+  .sheet-panel { position:absolute; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top) + 10px); margin:0 auto; max-width:560px;
+                 background:#0c0c0e; border:1px solid var(--line); border-bottom:0; border-radius:22px 22px 0 0;
+                 display:flex; flex-direction:column; transform:translateY(100%); transition:transform .32s cubic-bezier(.2,.9,.25,1); }
+  #settings.open .sheet-panel { transform:none; }
+  .sheet-head { display:flex; justify-content:space-between; align-items:center; padding:16px 18px; border-bottom:1px solid var(--line); }
+  .sheet-head b { font-size:17px; }
+  .link { font:inherit; font-size:16px; font-weight:600; color:var(--amber); background:none; border:0; cursor:pointer; padding:4px; }
+  .sheet-body { overflow-y:auto; padding:6px 16px calc(28px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; }
+  .label { margin:22px 4px 8px; font-size:12px; font-weight:600; color:var(--faint); text-transform:uppercase; letter-spacing:.07em; }
+  .group { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; display:grid; gap:10px; }
+  .profile { grid-template-columns:auto 1fr; align-items:center; gap:14px; margin-top:16px; }
+  .bare { font:inherit; font-size:18px; font-weight:600; color:var(--ink); background:none; border:0; outline:none; padding:0; width:100%; }
+  .bare:focus { border-bottom:1px solid rgba(246,188,38,.5); }
+  .center { text-align:center; }
+  #signOut { margin-top:26px; }
 </style>
 </head>
 <body>
+
+<!-- sign in / create account -->
+<section id="auth" hidden>
+  <div class="auth-box">
+    <img class="auth-icon" src="/icon-192.png?v=3" alt="">
+    <h1>Commute</h1>
+    <p class="sub">Live NYC subway times, door to door.</p>
+    <div class="seg auth-seg" id="authSeg"><button data-m="in" class="on">Sign in</button><button data-m="up">Create account</button></div>
+    <form id="authForm" novalidate>
+      <input id="aName" class="field" placeholder="Your name" autocomplete="name" maxlength="80" hidden>
+      <input id="aEmail" class="field" type="email" placeholder="Email" autocomplete="email" inputmode="email" autocapitalize="off">
+      <input id="aPass" class="field" type="password" placeholder="Password" autocomplete="current-password">
+      <button class="btn primary wide" id="authGo">Sign in</button>
+      <div class="err" id="authErr"></div>
+    </form>
+    <div class="or" id="orLine">or</div>
+    <div id="gBtn"></div>
+    <div class="fine">You stay signed in on this device until you sign out.</div>
+  </div>
+</section>
+
+<div id="app" hidden>
 <main>
-  <header class="top"><div class="brand">Commute</div><div class="tabs" id="tabs"></div></header>
-  <div class="sub" id="status" style="margin-top:8px">Loading live trains…</div>
+  <header class="top">
+    <div class="brand"><img src="/icon-192.png?v=3" alt="">Commute</div>
+    <div class="tabs" id="tabs"></div>
+    <button class="avatar" id="meBtn" aria-label="Settings"></button>
+  </header>
+  <div class="sub" id="status">Loading live trains…</div>
 
   <!-- phones: one column (order set in CSS); wide screens: controls left, results right -->
   <div class="cols"><div class="col-a">
@@ -266,15 +332,17 @@
   </div>
 
   <div class="card" id="anyCard" hidden>
+    <div class="card-title" id="anyTitle" style="margin-bottom:12px">New trip</div>
     <div class="row"><input id="anyFrom" class="wide" placeholder="From: address, place, or My location"></div>
-    <div class="row" style="margin-top:6px"><input id="anyTo" class="wide" placeholder="To: address or place"><button class="plain" id="swapBtn" title="Swap">⇅</button></div>
-    <div class="row" style="margin-top:8px"><button class="plain" id="anyGo"><b>Find routes</b></button>
-      <button class="plain" id="saveBm">Save as tab</button><button class="plain" id="cancelEdit" hidden>Cancel</button></div>
-    <div class="sub" id="anyMsg" style="margin-top:6px"></div>
-    <div class="sub" id="tabTip" style="margin-top:6px">Tip: hold a tab to rename it, or hold and slide to move it. Saved tabs can also be edited or deleted.</div>
+    <div class="row" style="margin-top:8px"><input id="anyTo" class="wide" placeholder="To: address or place"><button class="plain" id="swapBtn" title="Swap" aria-label="Swap">⇅</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="anyGo">Find routes</button>
+      <button class="btn" id="saveBm">Save as tab</button><button class="btn" id="cancelEdit" hidden>Cancel</button></div>
+    <div class="sub" id="anyMsg" style="margin-top:8px"></div>
+    <div class="sub" id="tabTip" style="margin-top:4px">Tip: hold a tab to rename it, or hold and slide to move it.</div>
   </div>
 
   <div class="card" id="planCard">
+    <div class="route-line" id="routeLine" hidden></div>
     <div class="row">
       <div class="seg" id="modeSeg"><button data-v="depart">Leave</button><button data-v="arrive">Arrive by</button></div>
       <select id="mode" hidden>
@@ -284,10 +352,8 @@
       <input type="time" id="time">
       <button class="plain" id="nowBtn" hidden>Now</button>
     </div>
-    <div id="hero" style="margin-top:16px"></div>
+    <div id="hero" style="margin-top:18px"></div>
     <button class="plain small" id="onTrainBtn">Already on a train?</button>
-    <button class="plain small" id="testPushBtn">Test notification</button>
-    <div class="sub" id="testPushMsg" style="margin-top:6px"></div>
   </div>
 
   <div class="card" id="alertsCard">
@@ -296,20 +362,53 @@
   </div>
 
   <div class="card" id="walkCard">
-    <details>
-      <summary>Walking times & settings</summary>
-      <div id="walk" class="sub" style="margin-top:8px"></div>
-      <div style="margin-top:8px"><button class="plain" id="rewalk">Re-fetch walking times from Google</button></div>
-    </details>
+    <details><summary>Route details</summary><div id="walk" class="sub" style="margin-top:8px"></div></details>
   </div>
   </div><div class="col-b">
   <div class="card" id="stBoard" hidden></div>
   <div class="card" id="optsCard">
-    <b>Other options</b>
-    <div id="opts" style="margin-top:8px"></div>
+    <div class="card-title">Other options</div>
+    <div id="opts" style="margin-top:12px"></div>
   </div>
   </div></div>
 </main>
+</div>
+
+<!-- settings -->
+<div id="settings" hidden>
+  <div class="sheet-panel">
+    <div class="sheet-head"><b>Settings</b><button class="link" id="setDone">Done</button></div>
+    <div class="sheet-body">
+      <div class="group profile"><div class="avatar lg" id="setAvatar"></div>
+        <div style="min-width:0"><input id="setName" class="bare" maxlength="80" placeholder="Your name" autocomplete="name"><div class="sub" id="setEmail"></div></div></div>
+
+      <div class="label">Home</div>
+      <div class="group">
+        <div class="row" style="flex-wrap:nowrap"><input id="setHome" class="field grow" placeholder="Your home address" autocomplete="street-address">
+          <button class="btn primary" id="setHomeSave">Save</button></div>
+        <div class="sub" id="setHomeMsg"></div>
+      </div>
+
+      <div class="label">Password</div>
+      <div class="group">
+        <input id="pwCur" class="field" type="password" placeholder="Current password" autocomplete="current-password">
+        <input id="pwNew" class="field" type="password" placeholder="New password (8+ characters)" autocomplete="new-password">
+        <button class="btn" id="pwSave">Change password</button>
+        <div class="sub" id="pwMsg"></div>
+      </div>
+
+      <div class="label">Notifications</div>
+      <div class="group">
+        <div class="sub">While you ride, you get an alert if a faster route appears, and one stop before you switch or get off.</div>
+        <button class="btn" id="testPushBtn">Send a test notification</button>
+        <div class="sub" id="testPushMsg"></div>
+      </div>
+
+      <button class="btn danger wide" id="signOut">Sign out</button>
+      <div class="sub center" id="setFoot" style="margin-top:12px"></div>
+    </div>
+  </div>
+</div>
 
 <div id="ctx" hidden>
   <div class="ctx-dim" id="ctxDim"></div>
@@ -330,6 +429,7 @@
 const $ = s => document.querySelector(s);
 const fmt = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const mins = s => Math.round(s / 60);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // MTA route symbol: number/letter in the line's color; express runs (6X, 7X, FX) get a diamond
 const lineBase = r => { r = String(r || ''); return /^[0-9A-Z]X$/.test(r) ? r[0] : r === 'SI' ? 'SIR' : ['GS', 'FS', 'H'].includes(r) ? 'S' : r; };
 const bullet = r => {
@@ -337,28 +437,150 @@ const bullet = r => {
   const x = /^[0-9A-Z]X$/.test(r), base = lineBase(r);
   return `<span class="bullet r${base}${x ? ' x' : ''}${base === 'SIR' ? ' sir' : ''}" aria-label="${base} train"><i>${base}</i></span>`;
 };
-let trip = localStorage.getItem('trip') || autoTrip();
-let data = null, timer = null;
 
-function autoTrip() { return new Date().getHours() < 12 ? 'to_work' : 'to_home'; }
+// ------------------------------------------------------------- account + server calls
+let me = null, appStarted = false;
+let state = { tabs: [], prefs: { order: [], names: {} } };   // your tabs and tab settings (saved on the server)
+let trip = localStorage.getItem('trip') || 'home';
+let data = null, timer = null;
 const pref = (k, d) => localStorage.getItem(`${trip}:${k}`) ?? d;
 const setPref = (k, v) => localStorage.setItem(`${trip}:${k}`, v);
 
-// ------------------------------------------------------------- tabs: your trips, saved trips, Anywhere
-let configTrips = [];
-const bookmarks = () => JSON.parse(localStorage.getItem('bookmarks') || '[]');
-const setBookmarks = b => localStorage.setItem('bookmarks', JSON.stringify(b));
-const isAny = (id = trip) => id === 'any' || id.startsWith('bm:');
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// every app call: a 401 means the sign-in ended (e.g. password changed elsewhere) -> sign-in screen
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  if (r.status === 401 && !url.startsWith('/api/auth')) { showAuth(); throw new Error('signed out'); }
+  return r;
+}
+async function send(url, body, method = 'POST') {
+  const r = await api(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, ...j };
+}
+let saveT = null;
+function saveState() { clearTimeout(saveT); saveT = setTimeout(() => send('/api/me/state', state, 'PUT').catch(() => {}), 300); }
 
-// your own names for the built-in tabs: {tabId: name}
-const tabNames = () => JSON.parse(localStorage.getItem('tabNames') || '{}');
-const tabName = (id, dflt) => tabNames()[id] || dflt;
+// ------------------------------------------------------------- sign-in screen
+let authMode = 'in', gReady = false;
+function showAuth(msg) {
+  clearTimeout(timer); stopStations();
+  $('#app').hidden = true; $('#settings').hidden = true; $('#auth').hidden = false;
+  setAuthMode(authMode); $('#authErr').textContent = msg || '';
+  initGoogle();
+}
+function setAuthMode(m) {
+  authMode = m;
+  document.querySelectorAll('#authSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#aName').hidden = m !== 'up';
+  $('#authGo').textContent = m === 'up' ? 'Create account' : 'Sign in';
+  $('#aPass').autocomplete = m === 'up' ? 'new-password' : 'current-password';
+  $('#aPass').placeholder = m === 'up' ? 'Password (8+ characters)' : 'Password';
+  $('#authErr').textContent = '';
+}
+$('#authSeg').onclick = e => { const m = e.target.dataset.m; if (m) setAuthMode(m); };
+$('#authForm').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('#aEmail').value.trim(), password = $('#aPass').value;
+  if (!email || !password) { $('#authErr').textContent = 'Enter your email and password.'; return; }
+  const go = $('#authGo'); go.disabled = true;
+  let r;
+  try { r = await send(authMode === 'up' ? '/api/auth/signup' : '/api/auth/login', { email, password, name: $('#aName').value.trim() }); }
+  catch (err) { r = { ok: false, error: 'No connection. Try again.' }; }
+  go.disabled = false;
+  if (!r.ok) { $('#authErr').textContent = r.error || 'Something went wrong.'; return; }
+  $('#aPass').value = '';
+  startApp(r);
+};
+async function initGoogle() {
+  if (gReady) return;
+  let id = '';
+  try { id = (await (await fetch('/api/auth/config')).json()).google_client_id; } catch (e) {}
+  if (!id) { $('#orLine').hidden = $('#gBtn').hidden = true; return; }
+  gReady = true;
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+  s.onload = () => {
+    // redirect mode: Google sends you back here signed in (popups don't work in iPhone home-screen apps)
+    google.accounts.id.initialize({ client_id: id, ux_mode: 'redirect', login_uri: location.origin + '/api/auth/google/redirect' });
+    google.accounts.id.renderButton($('#gBtn'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with',
+                                                  width: Math.min(380, $('.auth-box').clientWidth) });
+  };
+  document.head.appendChild(s);
+}
+
+function startApp(j) {
+  me = j.user;
+  state = j.state || state;
+  state.prefs = { order: [], names: {}, ...(state.prefs || {}) };
+  $('#auth').hidden = true; $('#app').hidden = false;
+  drawMe();
+  if (!appStarted) { appStarted = true; initTabs(); if (ride) { keepScreenOn(); loadRide(); } }
+  selectTab(trip);
+}
+const initial = () => ((me.name || me.email || '?').trim()[0] || '?').toUpperCase();
+function drawMe() { $('#meBtn').textContent = initial(); $('#setAvatar').textContent = initial(); }
+
+// ------------------------------------------------------------- settings
+function openSettings() {
+  $('#setName').value = me.name || ''; $('#setEmail').textContent = me.email;
+  $('#setHome').value = me.home ? me.home.text : '';
+  $('#setHomeMsg').textContent = me.home ? `Saved: ${me.home.name}` : 'Your Home tab plans from wherever you are to here.';
+  $('#setHomeMsg').className = 'sub';
+  $('#pwCur').hidden = !me.has_password; $('#pwCur').value = $('#pwNew').value = '';
+  $('#pwSave').textContent = me.has_password ? 'Change password' : 'Add a password';
+  $('#pwMsg').textContent = me.has_password ? '' : 'You sign in with Google. Add a password to also sign in with your email.';
+  $('#setFoot').textContent = me.google ? 'Signed in with Google' : 'Signed in with email';
+  $('#testPushMsg').textContent = '';
+  const el = $('#settings'); el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+}
+function closeSettings() { const el = $('#settings'); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
+$('#meBtn').onclick = openSettings;
+$('#setDone').onclick = closeSettings;
+$('#settings').onclick = e => { if (e.target.id === 'settings') closeSettings(); };
+async function saveName() {
+  const name = $('#setName').value.trim();
+  if (name === (me.name || '')) return;
+  const r = await send('/api/me/profile', { name }, 'PUT');
+  if (r.ok) { me = r.user; drawMe(); }
+}
+$('#setName').addEventListener('blur', saveName);
+$('#setName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+async function saveHome(text, msgEl) {
+  msgEl.className = 'sub'; msgEl.textContent = 'Finding it…';
+  const r = await send('/api/me/home', { text }, 'PUT');
+  if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || 'Couldn\'t save that.'; return false; }
+  me.home = r.home;
+  msgEl.className = 'sub ok'; msgEl.textContent = r.home ? `Saved: ${r.home.name}` : 'Home removed.';
+  if (trip === 'home') { data = null; showAnyCard(); load(); }
+  return true;
+}
+$('#setHomeSave').onclick = () => saveHome($('#setHome').value.trim(), $('#setHomeMsg'));
+$('#setHome').addEventListener('keydown', e => { if (e.key === 'Enter') $('#setHomeSave').click(); });
+$('#pwSave').onclick = async () => {
+  const msg = $('#pwMsg'), btn = $('#pwSave');
+  btn.disabled = true;
+  const r = await send('/api/me/password', { current: $('#pwCur').value, new: $('#pwNew').value });
+  btn.disabled = false;
+  if (!r.ok) { msg.className = 'err'; msg.textContent = r.error || 'Couldn\'t change it.'; return; }
+  me = r.user; $('#pwCur').hidden = false; $('#pwCur').value = $('#pwNew').value = '';
+  $('#pwSave').textContent = 'Change password';
+  msg.className = 'sub ok'; msg.textContent = 'Password saved. Other devices were signed out.';
+};
+$('#signOut').onclick = () => confirmAlert({ title: 'Sign out?', msg: 'You\'ll need to sign in again on this device.', ok: 'Sign out', danger: true,
+  onOk: async () => {
+    try { if (ride) await endRide(); await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+    localStorage.clear(); location.replace('/');
+  } });
+
+// ------------------------------------------------------------- tabs: Home, Next trains, your trips, + New
+const bookmarks = () => state.tabs.map(t => ({ ...t }));
+const setBookmarks = b => { state.tabs = b; saveState(); };
+const tabName = (id, dflt) => (state.prefs.names || {})[id] || dflt;
+const isAny = (id = trip) => id === 'any' || id === 'home' || id.startsWith('bm:');
 let editingBm = false;   // true while changing a saved tab's From / To
 
-async function initTabs() {
-  configTrips = await (await fetch('/api/trips')).json();
-  drawTabs();
+function initTabs() {
   const bar = $('#tabs');
   let holdTimer = null, pressTimer = null, held = false, down = false, start = null, pressed = null, drag = null;
   const release = () => { clearTimeout(holdTimer); clearTimeout(pressTimer); if (pressed) pressed.classList.remove('pressing'); };
@@ -428,28 +650,27 @@ function endDrag(d) {
   const r = d.src.getBoundingClientRect();
   d.ghost.style.transition = 'left .2s ease, transform .2s ease'; d.ghost.style.left = r.left + 'px'; d.ghost.style.transform = 'scale(1)';
   setTimeout(() => { d.ghost.remove(); d.src.classList.remove('drag-src'); }, 200);
-  const order = [...$('#tabs').querySelectorAll('button')].map(b => b.dataset.id).filter(id => id && id !== 'any');
-  localStorage.setItem('tabOrder', JSON.stringify(order));
+  state.prefs.order = [...$('#tabs').querySelectorAll('button')].map(b => b.dataset.id).filter(id => id && id !== 'any');
+  saveState();
 }
 
-// ---- hold-a-tab menu (iOS style): rename any tab; saved tabs can also change From/To or be deleted
+// ---- hold-a-tab menu (iOS style): rename any tab; your trips can also change From/To or be deleted
 let ctxId = null, alertOk = null;
 function currentName(id) {
-  const bm = bookmarks().find(b => 'bm:' + b.id === id);
+  const bm = state.tabs.find(b => 'bm:' + b.id === id);
   if (bm) return bm.name;
-  const t = configTrips.find(t => t.id === id);
-  return tabName(id, t ? t.name : 'Next trains');
+  return tabName(id, id === 'home' ? 'Home' : 'Next trains');
 }
 function openMenu(id, btn) {
   ctxId = id;
   const isBm = id.startsWith('bm:'), r = btn.getBoundingClientRect();
   // a copy of the tab "lifts" exactly where the tab is
-  const lift = $('#ctxLift'); lift.textContent = btn.textContent;
+  const lift = $('#ctxLift'); lift.textContent = btn.textContent; lift.style.visibility = '';
   Object.assign(lift.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   $('#ctxMenu [data-act=edit]').hidden = $('#ctxMenu [data-act=delete]').hidden = !isBm;
   // menu just under the tab, kept on screen, growing out of the tab
   const m = $('#ctxMenu'), left = Math.min(Math.max(12, r.left), innerWidth - 262);
-  m.style.left = left + 'px'; m.style.top = (r.bottom + 14) + 'px';
+  m.style.visibility = ''; m.style.left = left + 'px'; m.style.top = (r.bottom + 14) + 'px';
   m.style.transformOrigin = `${Math.max(20, Math.min(230, r.left + r.width / 2 - left))}px 0`;
   const c = $('#ctx'); c.className = ''; c.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('open')));
@@ -467,6 +688,12 @@ function iosAlert({ title, msg = '', input = null, ok, danger = false, onOk }) {
   alertOk = onOk; $('#ctx').classList.add('alerting');
   if (input != null) { inp.focus(); inp.select(); }  // in the tap itself, so iOS opens the keyboard
 }
+// an iOS alert on its own (no tab menu behind it): naming a new tab, signing out
+function confirmAlert(opts) {
+  const c = $('#ctx'); ctxId = null; c.className = 'open'; c.hidden = false;
+  $('#ctxMenu').style.visibility = $('#ctxLift').style.visibility = 'hidden';
+  iosAlert(opts);
+}
 $('#ctxDim').onclick = closeMenu;
 $('#ctxLift').onclick = closeMenu;
 $('#alertCancel').onclick = closeMenu;
@@ -476,8 +703,8 @@ $('#ctxMenu').onclick = e => {
   const act = e.target.closest('button')?.dataset.act, id = ctxId;
   if (!act) return;
   if (act === 'rename') iosAlert({ title: 'Rename Tab', input: currentName(id), ok: 'Save', onOk: renameTab });
-  if (act === 'delete') iosAlert({ title: `Delete "${currentName(id)}"?`, msg: 'This removes the saved tab.', ok: 'Delete', danger: true,
-    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab('any'); else drawTabs(); } });
+  if (act === 'delete') iosAlert({ title: `Delete "${currentName(id)}"?`, msg: 'This removes the saved trip.', ok: 'Delete', danger: true,
+    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab('home'); else drawTabs(); } });
   if (act === 'edit') {
     closeMenu();
     if (trip !== id) selectTab(id);
@@ -488,45 +715,51 @@ $('#ctxMenu').onclick = e => {
 function renameTab(id, v) {
   const name = v.trim().slice(0, 30);
   if (!name) return;
-  if (id.startsWith('bm:')) {
-    const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === id); if (x) x.name = name; setBookmarks(b);
-  } else {
-    const n = tabNames(); n[id] = name; localStorage.setItem('tabNames', JSON.stringify(n));
-  }
+  if (id.startsWith('bm:')) { const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === id); if (x) x.name = name; setBookmarks(b); }
+  else { state.prefs.names = { ...state.prefs.names, [id]: name }; saveState(); }
   drawTabs();
 }
 
 function drawTabs() {
-  const ids = [...configTrips.map(t => t.id), 'stations', ...bookmarks().map(b => 'bm:' + b.id), 'any'];
-  if (!ids.includes(trip)) trip = configTrips[0].id;
-  const items = [...configTrips.map(t => [t.id, tabName(t.id, t.name)]), ['stations', tabName('stations', 'Next trains')],
-                 ...bookmarks().map(b => ['bm:' + b.id, b.name])];
-  const order = JSON.parse(localStorage.getItem('tabOrder') || '[]');  // your drag order; new tabs go at the end
+  const items = [['home', tabName('home', 'Home')], ['stations', tabName('stations', 'Next trains')],
+                 ...state.tabs.map(b => ['bm:' + b.id, b.name])];
+  if (![...items.map(x => x[0]), 'any'].includes(trip)) trip = 'home';
+  const order = state.prefs.order || [];  // your drag order; new tabs go at the end
   const rank = id => order.includes(id) ? order.indexOf(id) : 1000 + items.findIndex(x => x[0] === id);
   items.sort((a, b) => rank(a[0]) - rank(b[0]));
   $('#tabs').innerHTML = items.map(([id, name]) => `<button data-id="${id}">${esc(name)}</button>`).join('') +
-    `<button class="add" data-id="any">Anywhere +</button>`;
+    `<button class="add" data-id="any">+ New</button>`;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === trip));
   const on = $('#tabs button.on'); // keep the selected tab visible in the scrolling tab bar
   if (on) $('#tabs').scrollLeft = on.offsetLeft - ($('#tabs').clientWidth - on.offsetWidth) / 2;
 }
 function selectTab(id) {
   if (id !== trip) editingBm = false;
-  trip = id; localStorage.setItem('trip', id); data = null; drawTabs(); showAnyCard(); showPanels(); load();
+  trip = id; drawTabs(); localStorage.setItem('trip', trip); data = null; showAnyCard(); showPanels(); load();
 }
+// From / To for the current tab: Home = here -> your home; your trips = what you saved; + New = the boxes
 function showAnyCard() {
-  const bm = bookmarks().find(b => 'bm:' + b.id === trip);
+  const bm = state.tabs.find(b => 'bm:' + b.id === trip);
   if (!bm) editingBm = false;
-  // saved tabs already know From/To: only show the box while editing them
   const on = trip === 'any' || (bm && editingBm);
   $('#anyCard').hidden = !on;
-  if (!isAny()) return;
+  if (!isAny()) { $('#routeLine').hidden = true; return; }
   // fill the boxes even when hidden: load() reads From/To from them
-  $('#anyFrom').value = bm ? bm.from : (localStorage.getItem('any:from') ?? 'My location');
-  $('#anyTo').value = bm ? bm.to : (localStorage.getItem('any:to') || '');
+  if (trip === 'home') { $('#anyFrom').value = 'My location'; $('#anyTo').value = me.home ? me.home.text : ''; }
+  else {
+    $('#anyFrom').value = bm ? bm.from : (localStorage.getItem('any:from') ?? 'My location');
+    $('#anyTo').value = bm ? bm.to : (localStorage.getItem('any:to') || '');
+  }
+  $('#anyTitle').textContent = bm ? `Edit ${bm.name}` : 'New trip';
   $('#saveBm').hidden = !!bm; $('#cancelEdit').hidden = !bm; $('#tabTip').hidden = !!bm;
-  $('#anyGo').innerHTML = bm ? '<b>Save</b>' : '<b>Find routes</b>';
+  $('#anyGo').textContent = bm ? 'Save' : 'Find routes';
   $('#anyMsg').textContent = '';
+  const showLine = trip === 'home' ? !!me.home : (bm && !editingBm);
+  $('#routeLine').hidden = !showLine;
+  if (showLine) {
+    const [f, t] = trip === 'home' ? ['Current location', me.home.name] : [bm.from, bm.to];
+    $('#routeLine').innerHTML = `<i class="dot"></i><span>${esc(f)}</span><span class="arrow">→</span><span>${esc(t)}</span>`;
+  }
 }
 $('#cancelEdit').onclick = () => { editingBm = false; showAnyCard(); };
 let lastPos = null;
@@ -540,7 +773,8 @@ function myLocation() {
   });
 }
 async function resolvePlace(text) {
-  if (/^my location$/i.test(text.trim())) { const p = await myLocation(); return `@${p.lat},${p.lng}`; } // @ = label it "Current location"
+  // @ = label it "Current location"; ~10 m rounding lets the server reuse walking times while you stand still
+  if (/^my location$/i.test(text.trim())) { const p = await myLocation(); return `@${p.lat.toFixed(4)},${p.lng.toFixed(4)}`; }
   return text;
 }
 $('#swapBtn').onclick = () => { const a = $('#anyFrom').value; $('#anyFrom').value = $('#anyTo').value; $('#anyTo').value = a; };
@@ -557,14 +791,14 @@ $('#anyGo').onclick = () => {
 $('#saveBm').onclick = () => {
   const from = $('#anyFrom').value.trim(), to = $('#anyTo').value.trim();
   if (!from || !to) { $('#anyMsg').textContent = 'Enter From and To first.'; return; }
-  const name = prompt('Name for this tab:', (to.split(',')[0] || 'Trip').slice(0, 24));
-  if (!name) return;
-  const b = bookmarks(); const id = Date.now().toString(36);
-  b.push({ id, name: name.slice(0, 30), from, to }); setBookmarks(b); selectTab('bm:' + id);
+  confirmAlert({ title: 'Name this trip', input: (to.split(',')[0] || 'Trip').slice(0, 24), ok: 'Save', onOk: (_, v) => {
+    const name = v.trim().slice(0, 30); if (!name) return;
+    const id = Date.now().toString(36);
+    setBookmarks([...bookmarks(), { id, name, from, to }]); selectTab('bm:' + id);
+  } });
 };
 
 function syncControls() {
-  drawTabs();
   $('#mode').value = pref('mode', data.trip.default_mode);
   $('#time').value = pref('time', data.trip.default_time);
   syncSeg(); syncNow();
@@ -610,12 +844,7 @@ function legsHTML(o) {
     if (i === 0 && !platformWalks && o.walk_sec && o.legs.length > 1)
       rows.push(walk(`Walk ${o.walk_sec / 60} min to the other platform (${Math.max(0, mins(o.spare_sec))} min spare)`));
   });
-  let out = o.walk_from_end;
-  if (out == null && data.walk && o.legs.length) {  // tuned trips: look up the walk from the last station
-    const k = Object.keys(data.station_names || {}).find(k => k.startsWith('end:') && data.station_names[k] === o.legs[o.legs.length - 1].to);
-    if (k) out = data.walk[k];
-  }
-  if (out != null) rows.push(walk(`Walk ${Math.round(out)} min, arrive <b>${fmt(o.door)}</b>`));
+  if (o.walk_from_end != null) rows.push(walk(`Walk ${Math.round(o.walk_from_end)} min, arrive <b>${fmt(o.door)}</b>`));
   return rows.join('');
 }
 // What's behind "Steps": the steps, the stay-on comparison, and "I'm on this train"
@@ -631,8 +860,7 @@ function detailsHTML(o) {
 function optHTML(o) {
   const hurry = o.leave_by < data.now;
   return `<details class="opt"><summary>
-      <div class="opt-top"><div class="opt-times">${hurry ? '<span class="lbl">Leave</span><span class="warn">now</span>' : `<span class="lbl">Leave by</span>${fmt(o.leave_by)}`}<span class="to">→</span>${fmt(o.door)}</div>
-</div>
+      <div class="opt-top"><div class="opt-times">${hurry ? '<span class="lbl">Leave</span><span class="warn">now</span>' : `<span class="lbl">Leave by</span>${fmt(o.leave_by)}`}<span class="to">→</span>${fmt(o.door)}</div></div>
       <div class="opt-sub"><span class="opt-in">${hurry ? '' : mins(o.leave_by - data.now) <= 0 ? 'Leave now' : `Leave in ${mins(o.leave_by - data.now)} min`}</span>
         <span class="opt-dur">${mins(o.door - o.leave_by)} min trip</span></div>
       <div class="chain">${chainHTML(o, true)}${savesTag(o)}</div></summary>${detailsHTML(o)}</details>`;
@@ -673,12 +901,11 @@ function render() {
           <div class="sub">${inMin > 0 && inMin < 60 ? fmt(pick.leave_by) : 'from your door'}</div></div>
         <div class="right"><div class="big">${fmt(pick.door)}</div><div class="sub">arrive · ${mins(pick.door - pick.leave_by)} min</div></div></div>
       <div class="chain">${chainHTML(pick, false)}${savesTag(pick)}</div>
-      ${pick.estimated ? '<div class="sub warn" style="margin-top:6px">Estimate. Check again closer to the time.</div>' : ''}
       ${steps ? `<details class="steps"><summary>Steps</summary>${steps}</details>` : ''}`;
   }
-  if (data.any && data.walk) hero.innerHTML += `<div class="sub" style="margin-top:8px">Or walk: ~${data.walk.minutes} min.</div>`;
-  // a few other live options; estimates only clutter the list
-  const others = opts.filter(o => o !== pick && !o.estimated).slice(0, 4);
+  if (data.walk) hero.innerHTML += `<div class="sub" style="margin-top:8px">Or walk: ~${data.walk.minutes} min.</div>`;
+  // a few other live options
+  const others = opts.filter(o => o !== pick).slice(0, 4);
   $('#optsCard').hidden = !others.length;
   $('#opts').innerHTML = others.map(optHTML).join('');
   renderStatus();
@@ -687,35 +914,39 @@ function render() {
 function renderStatus() {
   const age = data.feed_ts ? mins(data.now - data.feed_ts) : null;
   $('#status').innerHTML = `Live MTA data${age != null ? ` · updated ${age < 1 ? 'just now' : age + ' min ago'}` : ''}`
-    + (data.errors.length ? ` · <span class="warn">${data.errors.join('; ')}</span>` : '');
-  if (data.any) {
-    $('#walk').innerHTML = `${esc(data.src.name)} → ${esc(data.dst.name)}<br>Walking times: ${data.walk_source}<br><br><b>Stations near the start</b><br>` +
-      Object.entries(data.access).map(([n, v]) => `${esc(n)}: ${v} min walk`).join('<br>') + '<br><br><b>Stations near the destination</b><br>' +
-      Object.entries(data.egress).map(([n, v]) => `${esc(n)}: ${v} min walk`).join('<br>') +
-      '<br><br>Switches between platforms use the MTA\'s published transfer times + 1 min margin. Live data covers about the next 45 min.';
-    return;
-  }
-  $('#walk').innerHTML = `${data.from} → ${data.to}<br>Source: ${data.walk_source}<br>` +
-    Object.entries(data.walk).map(([k, v]) => {
-      const n = data.station_names[k];
-      return k.startsWith('start:') ? `Walk to ${n}: ${v} min` : `${n} to destination: ${v} min`;
-    }).join('<br>') + '<br><br><b>Transfers</b><br>' +
-    data.transfers.map(x => `${x.name}: ${x.same_platform ? 'same platform' : x.walk_min + ' min walk (' + x.source + ')'}`).join('<br>') +
-    `<br>Time a transfer yourself once and put it in <code>walk_min</code> for that transfer.<br>Edit <code>config.json</code> for platform/exit times, buffer, stations, or new trips.`;
+    + (data.errors.length ? ` · <span class="warn">${esc(data.errors.join('; '))}</span>` : '');
+  $('#walk').innerHTML = `${esc(data.src.name)} → ${esc(data.dst.name)}<br>Walking times: ${esc(data.walk_source)}<br><br><b>Stations near the start</b><br>` +
+    Object.entries(data.access).map(([n, v]) => `${esc(n)}: ${v} min walk`).join('<br>') + '<br><br><b>Stations near the destination</b><br>' +
+    Object.entries(data.egress).map(([n, v]) => `${esc(n)}: ${v} min walk`).join('<br>') +
+    '<br><br>Switches between platforms use the MTA\'s published transfer times + 1 min margin. Live data covers about the next 45 min.';
 }
 
-// route errors: in the From/To box, or the status line when that box is hidden (saved tabs)
+// route errors: in the From/To box, or the status line when that box is hidden (Home / your trips)
 function anyErr(msg) {
   $('#anyMsg').textContent = msg;
+  $('#optsCard').hidden = true;
+  $('#hero').innerHTML = '<div class="mute">No route right now.</div>';
   if ($('#anyCard').hidden) $('#status').innerHTML = `<span class="warn">${esc(msg)}</span>`;
 }
+// Home tab before you've set a home: ask right here
+function homeSetup() {
+  $('#hero').innerHTML = `<div class="setup"><div class="big" style="font-size:28px">Where's home?</div>
+      <div class="sub" style="margin-top:6px">Set it once. Home always plans from wherever you are.</div>
+      <div class="row"><input id="homeQuick" class="field grow" placeholder="Your home address" autocomplete="street-address">
+        <button class="btn primary" id="homeQuickSave">Save</button></div><div class="sub" id="homeQuickMsg" style="margin-top:8px"></div></div>`;
+  $('#optsCard').hidden = true; $('#status').textContent = '';
+  const go = () => saveHome($('#homeQuick').value.trim(), $('#homeQuickMsg'));
+  $('#homeQuickSave').onclick = go;
+  $('#homeQuick').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
 async function loadAny() {
+  if (trip === 'home' && !me.home) { homeSetup(); return null; }
   const f = $('#anyFrom').value.trim(), t = $('#anyTo').value.trim();
-  if (!f || !t) { $('#hero').innerHTML = '<div class="mute">Enter where you\'re going above.</div>'; $('#opts').innerHTML = ''; $('#status').textContent = ''; return null; }
+  if (!f || !t) { $('#hero').innerHTML = '<div class="mute">Enter where you\'re going above.</div>'; $('#optsCard').hidden = true; $('#status').textContent = ''; return null; }
   $('#anyMsg').textContent = 'Finding routes…';
   let from, to;
   try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) { anyErr(e.message); return null; }
-  const res = await fetch(`/api/any/plan?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  const res = await api(`/api/any/plan?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const d = await res.json();
   if (!res.ok || d.error) { anyErr(d.error || 'Something went wrong.'); return null; }
   $('#anyMsg').textContent = '';
@@ -732,15 +963,16 @@ function routesInView() {
 async function load() {
   clearTimeout(timer);
   if (isStations()) return; // the station board refreshes itself
+  const forTrip = trip;
   try {
-    const d = isAny() ? await loadAny() : await (await fetch('/api/plan?trip=' + trip)).json();
-    if (!d) return;
+    const d = await loadAny();
+    if (!d || trip !== forTrip) return;  // switched tabs meanwhile
     const first = !data || data.trip.id !== d.trip.id;
     data = d;
     if (first) syncControls();
     render();
     if (first) loadAlerts(true);
-  } catch (e) { $('#status').innerHTML = `<span class="warn">Can't reach server: ${e}</span>`; }
+  } catch (e) { if (e.message !== 'signed out') $('#status').innerHTML = `<span class="warn">Can't reach the server. Retrying…</span>`; }
   timer = setTimeout(load, ((data && data.refresh_seconds) || 30) * 1000);
 }
 let alertTimer = null;
@@ -751,7 +983,7 @@ async function loadAlerts() {
   clearTimeout(alertTimer);
   try {
     const r = routesInView();
-    alertList = await (await fetch('/api/alerts' + (r ? '?routes=' + r : ''))).json();
+    alertList = await (await api('/api/alerts' + (r ? '?routes=' + r : ''))).json();
     drawAlerts();
   } catch (e) {}
   alertTimer = setTimeout(loadAlerts, 120000);
@@ -762,7 +994,6 @@ function drawAlerts() {  // collapsed: just the affected lines; tap to read them
   $('#alerts').innerHTML = !alertList.length ? 'No active alerts on these lines.' :
     alertList.map(x => `<div class="alert"><span>${x.routes.map(bullet).join('')}</span><span>${alertText(x.text)}</span></div>`).join('');
 }
-$('#rewalk').onclick = async () => { await fetch('/api/refresh-walks', { method: 'POST' }); load(); };
 // ------------------------------------------------------------- on-the-train mode
 // The server watches your train every 15 s and pushes a notification if the plan changes,
 // plus a "next stop" alert as the train leaves the station before where you switch or get off.
@@ -782,7 +1013,7 @@ async function pushSubscription() {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return null;
     if (Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') return null;
-    const { key } = await (await fetch('/api/push-key')).json();
+    const { key } = await (await api('/api/push-key')).json();
     if (!key) return null;
     const reg = await navigator.serviceWorker.ready;
     const old = await reg.pushManager.getSubscription();
@@ -811,30 +1042,28 @@ function alarm() {
 async function keepScreenOn() {
   try { if ('wakeLock' in navigator && ride && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; } } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ride) { keepScreenOn(); loadRide(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ride && me) { keepScreenOn(); loadRide(); } });
 const saveRide = () => localStorage.setItem('ride', JSON.stringify(ride));
 
 async function startRide(train) {
   unlockAudio();                      // inside the tap, so sound is allowed later
   const sub = await pushSubscription();
-  const anyRide = isAny() && data && data.any;
-  const body = anyRide ? { kind: 'any', train, dst: data.dst, sub } : { trip, train, sub };
-  const r = await (await fetch('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body) })).json();
+  if (!data || !data.dst) return;
+  const r = await (await api('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'any', train, dst: data.dst, sub }) })).json();
   if (r.error) { alert(r.error); return; }
-  ride = { id: r.id, trip, train, started: Date.now(), lastEventT: Date.now() / 1000,
-           kind: anyRide ? 'any' : 'trip', dst: anyRide ? data.dst : null };
+  ride = { id: r.id, trip, train, started: Date.now(), lastEventT: Date.now() / 1000, kind: 'any', dst: data.dst };
   lastEventT = ride.lastEventT; saveRide();
   $('#picker').hidden = true; keepScreenOn(); renderRide(r); window.scrollTo(0, 0);
   clearTimeout(rideTimer); rideTimer = setTimeout(loadRide, 10000);
 }
 async function changeTrain(train) {
-  const r = await (await fetch(`/api/rides/${ride.id}/train`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const r = await (await api(`/api/rides/${ride.id}/train`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ train }) })).json();
   ride.train = train; saveRide(); $('#picker').hidden = true; renderRide(r);
 }
 async function endRide() {
-  if (ride) fetch(`/api/rides/${ride.id}`, { method: 'DELETE' }).catch(() => {});
+  if (ride) api(`/api/rides/${ride.id}`, { method: 'DELETE' }).catch(() => {});
   ride = null; localStorage.removeItem('ride'); clearTimeout(rideTimer); $('#ride').hidden = true;
   if (wakeLock) wakeLock.release();
 }
@@ -843,26 +1072,32 @@ async function loadRide() {
   clearTimeout(rideTimer);
   if (!ride) return;
   try {
-    const res = await fetch(`/api/rides/${ride.id}`);
+    const res = await api(`/api/rides/${ride.id}`);
     if (res.status === 404) {        // server restarted: re-create the ride on the same train
-      const sub = await existingSub();  // still valid when the server's push key is fixed
-      const r = await (await fetch('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ride.kind === 'any' ? { kind: 'any', train: ride.train, dst: ride.dst, sub }
-                                                 : { trip: ride.trip, train: ride.train, sub }) })).json();
+      const sub = await existingSub();  // still valid: the server's push key is fixed
+      const r = await (await api('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'any', train: ride.train, dst: ride.dst, sub }) })).json();
+      if (r.error) { endRide(); return; }
       ride.id = r.id; saveRide(); renderRide(r);
     } else renderRide(await res.json());
   } catch (e) {
+    if (e.message === 'signed out') return;
     $('#ride').hidden = false;
     $('#rideNet') ? $('#rideNet').textContent = 'No signal. Showing the last update, retrying…' : null;
   }
   rideTimer = setTimeout(loadRide, 10000);
 }
 
+function pushLineHTML(r) {
+  return r.push
+    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and one stop before you get off.`
+    : `<span class="warn">Lock-screen alerts off.</span> You'll only get alerts while this page is open. ` +
+      (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'On iPhone: Share → Add to Home Screen, open it from there, then start the ride again.' : 'Allow notifications for this site and start the ride again.');
+}
 function renderRide(r) {
   const el = $('#ride'); el.hidden = false;
-  const btns = `<div class="row" style="margin-top:10px"><button class="plain" id="rideRefresh">Refresh</button>
+  const btns = `<div class="row" style="margin-top:12px"><button class="plain" id="rideRefresh">Refresh</button>
     <button class="plain" id="ridePick">Wrong train?</button><button class="plain" id="rideEnd">End ride</button></div>`;
-
   // New alerts since we last looked -> banner + sound
   const fresh = (r.events || []).filter(e => e.t > lastEventT);
   if (fresh.length) {
@@ -873,50 +1108,11 @@ function renderRide(r) {
   const banner = latest ? `<div class="banner ${latest.kind}"><b>${esc(latest.title)}</b><div>${esc(latest.body)}</div>
     <div class="sub">${fmt(latest.t)}</div></div>` : '';
   const info = (r.events || []).filter(e => e.kind === 'info').slice(-1)[0];
-
   if (!r.found) {
-    el.innerHTML = `<b>On the train</b>${banner}<div class="warn" style="margin-top:6px">${r.message || ''}</div>${btns}`;
+    el.innerHTML = `<b>On the train</b>${banner}<div class="warn" style="margin-top:6px">${esc(r.message || '')}</div>${btns}`;
     wireRide(); return;
   }
-  if (r.kind === 'any') return renderRideAny(r, banner, info, btns);
   const t = r.train, p = r.plan;
-  let head = '<div class="mute">No live connections to compare yet.</div>';
-  if (p && p.kind === 'switch') {
-    const saves = r.stay ? mins(r.stay.door - p.door) : 0;
-    head = `<div class="verdict switch">Switch at ${p.at}</div>
-      <div style="margin-top:4px">${bullet(p.route)} leaves ${p.at} <b>${fmt(p.dep)}</b>
-        (${Math.max(0, mins(p.wait_sec))} min after you arrive${p.tight ? ', <span class="warn">tight, so be by the doors</span>' : ''}).
-        Get off at ${p.end}, arrive <b>${fmt(p.door)}</b>${saves > 0 ? ` · <span class="good">saves ${saves} min</span>` : ''}</div>`;
-  } else if (p) {
-    head = `<div class="verdict">Stay on the ${t.route}</div>
-      <div style="margin-top:4px">${p.text}, arrive <b>${fmt(p.door)}</b>. No switch is faster right now.</div>`;
-  }
-  const stayLine = r.stay && p && p.kind === 'switch' ? `<div class="sub" style="margin-top:6px">If you stay on: arrive ${fmt(r.stay.door)}</div>` : '';
-  const xf = r.transfers.map(x => `<div class="xfer">
-      <div><b>${x.name}</b> · you arrive ${fmt(x.your_arr)}${x.same_platform ? '' : ` · ${x.walk_min} min walk <span class="mute">(${x.walk_source})</span>`}${x.jump_by ? ` · <span class="mute">worth it if the other train leaves by ${fmt(x.jump_by)}</span>` : ''}</div>
-      ${x.connections.length ? x.connections.map(c => `<div class="conn"><span>${bullet(c.route)} leaves ${fmt(c.dep)} <span class="mute">(${c.walk_sec ? Math.max(0, mins(c.spare_sec)) + ' min spare' : '+' + Math.max(0, mins(c.wait_sec)) + ' min'}${c.tight ? ', tight' : ''})</span></span><span>arrive ${fmt(c.door)}</span></div>`).join('')
-        : '<div class="sub">No connecting trains in the feed.</div>'}</div>`).join('');
-  const stops = t.stops.map(s => `<span class="${s.transfer || s.end ? 'x' : ''}">${s.name} ${fmt(s.arr)}</span>`).join('');
-  const pushLine = r.push
-    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and one stop before you switch or get off.`
-    : `<span class="warn">Lock-screen alerts off.</span> You'll only get alerts while this page is open. ` +
-      (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'On iPhone: Share → Add to Home Screen, open it from there, then start the ride again.' : 'Allow notifications for this site and start the ride again.');
-  el.innerHTML = `<div class="row" style="justify-content:space-between"><span>${bullet(t.route)} <b>On the train</b></span>
-      <span class="sub" id="rideNet">updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span></div>
-    ${banner}<div style="margin-top:8px">${head}</div>${stayLine}
-    ${info && Date.now() / 1000 - info.t < 300 ? `<div class="sub" style="margin-top:6px">${info.title}. ${info.body}</div>` : ''}
-    ${xf}<div class="stops">${stops}</div>
-    <div class="sub" style="margin-top:8px">${pushLine}${r.push_error ? ` <span class="warn">(last push failed: ${r.push_error})</span>` : ''}</div>${btns}`;
-  wireRide();
-}
-function pushLineHTML(r) {
-  return r.push
-    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and one stop before you get off.`
-    : `<span class="warn">Lock-screen alerts off.</span> You'll only get alerts while this page is open. ` +
-      (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'On iPhone: Share → Add to Home Screen, open it from there, then start the ride again.' : 'Allow notifications for this site and start the ride again.');
-}
-function renderRideAny(r, banner, info, btns) {
-  const el = $('#ride'), t = r.train, p = r.plan;
   const line = o => o.next_trip
     ? `Off at <b>${esc(o.alight_name)}</b> ${fmt(o.alight_arr)}${o.same_platform ? '' : `, walk ~${Math.round(o.walk_sec / 60)} min`}, then ${bullet(o.next_route)} ${fmt(o.next_dep)}${o.more_rides > 1 ? ` + ${o.more_rides - 1} more` : ''}`
     : `Stay on to <b>${esc(o.alight_name)}</b> ${fmt(o.alight_arr)}, walk ${Math.round(o.walk_from_end)} min`;
@@ -924,7 +1120,7 @@ function renderRideAny(r, banner, info, btns) {
   if (p) head = p.next_trip
     ? `<div class="verdict switch">Get off at ${esc(p.alight_name)}</div>
        <div style="margin-top:4px">${line(p)}. Arrive <b>${fmt(p.door)}</b>.</div>`
-    : `<div class="verdict">Stay on the ${t.route}</div>
+    : `<div class="verdict">Stay on the ${esc(t.route)}</div>
        <div style="margin-top:4px">${line(p)}. Arrive <b>${fmt(p.door)}</b>.</div>`;
   const others = (r.options || []).filter(o => !p || o.alight !== p.alight).slice(0, 3)
     .map(o => `<div class="conn"><span>${line(o)}</span><span>arrive ${fmt(o.door)}</span></div>`).join('');
@@ -932,10 +1128,10 @@ function renderRideAny(r, banner, info, btns) {
   el.innerHTML = `<div class="row" style="justify-content:space-between"><span>${bullet(t.route)} <b>On the train</b> <span class="sub">to ${esc(r.dest || '')}</span></span>
       <span class="sub" id="rideNet">updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span></div>
     ${banner}<div style="margin-top:8px">${head}</div>
-    ${info && Date.now() / 1000 - info.t < 300 ? `<div class="sub" style="margin-top:6px">${info.title}. ${info.body}</div>` : ''}
+    ${info && Date.now() / 1000 - info.t < 300 ? `<div class="sub" style="margin-top:6px">${esc(info.title)}. ${esc(info.body)}</div>` : ''}
     ${others ? `<div class="xfer"><div class="sub">Other choices</div>${others}</div>` : ''}
     <div class="stops">${stops}</div>
-    <div class="sub" style="margin-top:8px">${pushLineHTML(r)}${r.push_error ? ` <span class="warn">(last push failed: ${r.push_error})</span>` : ''}</div>${btns}`;
+    <div class="sub" style="margin-top:8px">${pushLineHTML(r)}${r.push_error ? ` <span class="warn">(last push failed: ${esc(r.push_error)})</span>` : ''}</div>${btns}`;
   wireRide();
 }
 function wireRide() {
@@ -944,30 +1140,28 @@ function wireRide() {
 
 async function showPicker() {
   const el = $('#picker'); el.hidden = false; el.innerHTML = 'Finding trains…'; window.scrollTo(0, 0);
-  let list;
-  if (ride ? ride.kind === 'any' : isAny()) {
-    let pos = null;
-    try { pos = await myLocation(); } catch (e) { if (data && data.src) pos = data.src; }
-    if (!pos) { el.innerHTML = 'Need your location to find nearby trains. <button class="plain small" id="pickClose">Close</button>'; $('#pickClose').onclick = () => el.hidden = true; return; }
-    list = await (await fetch(`/api/any/candidates?lat=${pos.lat}&lng=${pos.lng}`)).json();
-  } else list = await (await fetch('/api/ride-candidates?trip=' + (ride ? ride.trip : trip))).json();
+  let pos = null;
+  try { pos = await myLocation(); } catch (e) { if (data && data.src) pos = data.src; }
+  if (!pos) { el.innerHTML = 'Need your location to find nearby trains. <button class="plain small" id="pickClose">Close</button>'; $('#pickClose').onclick = () => el.hidden = true; return; }
+  const list = await (await api(`/api/any/candidates?lat=${pos.lat}&lng=${pos.lng}`)).json();
   el.innerHTML = `<div class="row" style="justify-content:space-between"><b>Which train are you on?</b><button class="plain small" id="pickClose">Close</button></div>
     <div class="sub">Pick the one whose next stop matches where you are.</div>` +
-    (list.length ? list.map(c => `<button class="plain pick-train" data-train="${c.id}">${bullet(c.route)}
-        next stop <b>${c.next}</b> ${fmt(c.next_arr)} · ${c.key} ${fmt(c.key_arr)}</button>`).join('')
+    (list.length ? list.map(c => `<button class="plain pick-train" data-train="${esc(c.id)}">${bullet(c.route)}
+        next stop <b>${esc(c.next)}</b> ${fmt(c.next_arr)} · ${esc(c.key)} ${fmt(c.key_arr)}</button>`).join('')
       : '<div class="sub" style="margin-top:6px">No matching trains in the live feed.</div>');
   $('#pickClose').onclick = () => el.hidden = true;
 }
 $('#picker').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) (ride ? changeTrain : startRide)(b.dataset.train); });
+$('#hero').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) startRide(b.dataset.train); });
 $('#opts').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) startRide(b.dataset.train); });
 $('#onTrainBtn').onclick = showPicker;
 $('#testPushBtn').onclick = async () => {  // push a sample notification in 5 s
-  const msg = $('#testPushMsg'); msg.textContent = 'Setting up…';
+  const msg = $('#testPushMsg'); msg.className = 'sub'; msg.textContent = 'Setting up…';
   const sub = await pushSubscription();
   if (!sub) { msg.textContent = 'Notifications are off or not supported. On iPhone, open the app from the home-screen icon and allow them.'; return; }
-  const r = await (await fetch('/api/push-test', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sub }) })).json();
-  msg.textContent = r.ok ? 'Sent. Lock your phone; it should arrive in ~5 s.' : (r.error || 'Failed');
+  const r = await send('/api/push-test', { sub });
+  msg.className = r.ok ? 'sub ok' : 'err';
+  msg.textContent = r.ok ? 'Sent. Lock your phone; it should arrive in about 5 seconds.' : (r.error || 'Failed');
 };
 
 // ------------------------------------------------------------- Next trains: station arrival boards
@@ -1008,7 +1202,7 @@ async function onPos(p) {
   lastPos = { ...st.pos, t: Date.now() };
   if (st.lastQ && meters(st.lastQ, st.pos) < 40) return;   // haven't moved much
   st.lastQ = st.pos;
-  try { st.nearby = await (await fetch(`/api/stations/nearby?lat=${st.pos.lat}&lng=${st.pos.lng}`)).json(); } catch (e) { return; }
+  try { st.nearby = await (await api(`/api/stations/nearby?lat=${st.pos.lat}&lng=${st.pos.lng}`)).json(); } catch (e) { return; }
   drawNearby();
   if (st.mode !== 'near' || !st.nearby.length) return;
   const best = st.nearby[0], cur = st.nearby.find(s => s.id === st.cid);
@@ -1019,7 +1213,7 @@ async function onPos(p) {
 }
 function drawNearby() {
   $('#stNearby').innerHTML = st.nearby.length ? '<span class="sub">Nearby:</span>' + st.nearby.map(s =>
-    `<button class="chip ${s.id === st.cid ? 'on' : ''}" data-cid="${s.id}">${esc(s.name)} · ${distText(s.dist_m)}</button>`).join('') : '';
+    `<button class="chip ${s.id === st.cid ? 'on' : ''}" data-cid="${esc(s.id)}">${esc(s.name)} · ${distText(s.dist_m)}</button>`).join('') : '';
 }
 function pin(cid) {
   st.mode = 'pinned'; st.cid = cid; localStorage.setItem('st:mode', 'pinned'); localStorage.setItem('st:cid', cid);
@@ -1038,8 +1232,8 @@ $('#stQ').addEventListener('input', () => {
     const q = $('#stQ').value.trim();
     if (!q) { $('#stSugg').innerHTML = ''; return; }
     const loc = st.pos ? `&lat=${st.pos.lat}&lng=${st.pos.lng}` : '';
-    const list = await (await fetch(`/api/stations/search?q=${encodeURIComponent(q)}${loc}`)).json();
-    $('#stSugg').innerHTML = list.length ? list.map(s => `<button class="plain sugg" data-cid="${s.id}">
+    const list = await (await api(`/api/stations/search?q=${encodeURIComponent(q)}${loc}`)).json();
+    $('#stSugg').innerHTML = list.length ? list.map(s => `<button class="plain sugg" data-cid="${esc(s.id)}">
         ${(s.line_list || s.lines.split('')).map(bullet).join('')} <b>${esc(s.name)}</b>${s.also.length ? ` <span class="mute">(${esc(s.also.join(', '))})</span>` : ''}
         ${s.dist_m != null ? `<span class="sub"> · ${distText(s.dist_m)}</span>` : ''}</button>`).join('')
       : '<div class="sub" style="margin-top:6px">No station found.</div>';
@@ -1051,10 +1245,10 @@ async function loadBoard() {
   clearTimeout(st.timer);
   if (!st.cid || !isStations()) return;
   try {
-    const d = await (await fetch(`/api/stations/${st.cid}/arrivals`)).json();
+    const d = await (await api(`/api/stations/${st.cid}/arrivals`)).json();
     if (d.error) { $('#stBoard').innerHTML = `<div class="warn">${esc(d.error)}</div>`; }
     else { const changed = !st.board || st.board.station.id !== d.station.id; st.board = d; renderBoard(d); if (changed) loadAlerts(); }
-  } catch (e) { $('#status').innerHTML = '<span class="warn">No connection. Retrying…</span>'; }
+  } catch (e) { if (e.message !== 'signed out') $('#status').innerHTML = '<span class="warn">No connection. Retrying…</span>'; }
   st.timer = setTimeout(loadBoard, 20000);
 }
 $('#stBoard').addEventListener('click', e => {
@@ -1068,25 +1262,35 @@ function renderBoard(d) {
   if (st.line && st.lineFor !== s.id) st.line = null;  // a new station shows every line again
   const lines = s.line_list || s.lines.split(''), pickd = st.line;
   const dirs = d.dirs.map(g => ({ ...g, trains: pickd ? g.trains.filter(t => lineBase(t.route) === pickd) : g.trains }))
-    .map(g => `<div class="board-dir"><h3>${esc(g.label)}</h3><div class="hint">${g.hint}</div>
+    .map(g => `<div class="board-dir"><h3>${esc(g.label)}</h3><div class="hint">${esc(g.hint)}</div>
       ${g.trains.length ? g.trains.map(t => {
         const m = Math.max(0, Math.round((t.arr - now) / 60));
         return `<div class="arr">${bullet(t.route)}<div>to <b>${esc(t.to)}</b>${t.platform ? `<div class="sub">${esc(t.platform)}</div>` : ''}</div>
           <div class="when ${m === 0 ? 'due' : ''}">${m === 0 ? 'Due' : m + ' min'}<small>${fmt(t.arr)}</small></div></div>`; }).join('')
-        : `<div class="sub" style="padding:8px 0">No ${pickd ? pickd + ' ' : ''}trains in the next hour.</div>`}</div>`).join('');
-  $('#stBoard').innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start">
-      <div><div style="font-size:22px;font-weight:800">${esc(s.name)}</div>
-        ${s.also.length ? `<div class="sub">also ${esc(s.also.join(', '))}</div>` : ''}
-        <div class="bullets line-picks" style="margin-top:6px">${lines.map(l => `<button class="line-pick${pickd ? (lineBase(l) === pickd ? ' on' : ' off') : ''}"
-          data-line="${esc(lineBase(l))}" aria-label="Only ${esc(lineBase(l))} trains">${bullet(l)}</button>`).join('')}</div>
-        <div class="sub" style="margin-top:4px">${pickd ? `Only ${esc(pickd)} trains · tap it again for all` : 'Tap a line to see only its trains'}</div></div>
-      <div class="sub" style="text-align:right">${here}</div></div><div class="board-dirs">${dirs}</div>`;
+        : `<div class="sub" style="padding:8px 0">No ${pickd ? esc(pickd) + ' ' : ''}trains in the next hour.</div>`}</div>`).join('');
+  $('#stBoard').innerHTML = `<div style="font-size:24px;font-weight:800;letter-spacing:-.5px">${esc(s.name)}</div>
+      <div class="sub">${s.also.length ? `also ${esc(s.also.join(', '))} · ` : ''}${here}</div>
+      <div class="bullets line-picks" style="margin-top:10px">${lines.map(l => `<button class="line-pick${pickd ? (lineBase(l) === pickd ? ' on' : ' off') : ''}"
+        data-line="${esc(lineBase(l))}" aria-label="Only ${esc(lineBase(l))} trains">${bullet(l)}</button>`).join('')}</div>
+      <div class="sub" style="margin-top:6px">${pickd ? `Only ${esc(pickd)} trains · tap it again for all` : 'Tap a line to see only its trains'}</div>
+      <div class="board-dirs">${dirs}</div>`;
   const age = d.feed_ts ? Math.round((d.now - d.feed_ts) / 60) : null;
   $('#status').innerHTML = `Live MTA data${age != null ? ` · updated ${age < 1 ? 'just now' : age + ' min ago'}` : ''} · refreshes every 20 s`
     + (d.errors && d.errors.length ? ` · <span class="warn">${esc(d.errors.join('; '))}</span>` : '');
 }
 
-initTabs().then(() => { showAnyCard(); showPanels(); load(); }); if (ride) { keepScreenOn(); loadRide(); }
+// ------------------------------------------------------------- start: signed in? -> app, else sign-in screen
+(async function boot() {
+  const q = new URLSearchParams(location.search), gerr = q.get('gerr');
+  if (location.search) history.replaceState(null, '', '/');  // drop ?gerr= / old ?token= from the address
+  try {
+    const r = await fetch('/api/me');
+    if (r.status === 401) return showAuth(gerr);
+    startApp(await r.json());
+  } catch (e) {
+    document.body.insertAdjacentHTML('afterbegin', '<div class="sub center" style="padding:40px">Can\'t reach the server. Check your connection and reopen the app.</div>');
+  }
+})();
 </script>
 </body>
 </html>

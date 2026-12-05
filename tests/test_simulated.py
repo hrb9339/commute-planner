@@ -8,7 +8,7 @@ They patch `requests.get` (MTA feeds + alerts), the clock, and web push, then ch
   3. Walking transfers: with the D badly late, R -> F at Jay St / R -> B at DeKalb are found
   4. Anywhere: router finds R -> D at 36 St between two coordinates
   5. Next trains: station board groups the Atlantic Av complex and labels platforms
-  6. Access token gate
+  6. Accounts: sign-up, sign-in, sign-in gate, saved tabs/home, password change, rate limits
 """
 import json
 import os
@@ -16,7 +16,10 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.pop("ACCESS_TOKEN", None)
+import tempfile  # noqa: E402
+TMPDB = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["DATABASE_URL"] = "sqlite:///" + TMPDB  # a throwaway database, never your real one
+os.environ.pop("RENDER", None)
 
 from google.transit import gtfs_realtime_pb2 as pb  # noqa: E402
 import pywebpush  # noqa: E402
@@ -111,7 +114,12 @@ def check(cond, msg):
 
 
 FAILED = 0
+# the tests move a fake clock back and forth; a login cookie re-signed "in the future" would look forged
+server.app.config["SESSION_REFRESH_EACH_REQUEST"] = False
 c = server.app.test_client()
+check(c.get("/api/trips").status_code == 401, "API needs sign-in")
+r = c.post("/api/auth/signup", json={"email": "Tester@Example.com", "password": "correct horse", "name": "Tess"})
+check(r.status_code == 200 and r.json["user"]["email"] == "tester@example.com", f"Sign up ({r.status_code} {r.json})")
 
 # 1. Planner suggests the D switch
 reset_feeds(); refresh()
@@ -187,12 +195,41 @@ starts = [(o["legs"][0]["from"], o["rides"]) for o in j["options"]]
 check(starts and all(s.startswith("Bay Ridge") and n == 1 for s, n in starts),
       f"Home→Jay St: R direct from Bay Ridge Av only ({starts})")
 
-# 6. Token gate
-server.ACCESS_TOKEN = "abc"
+# 6. Accounts
 c2 = server.app.test_client()
-check(c2.get("/api/trips").status_code == 401 and c2.get("/?token=abc").status_code == 200
-      and c2.get("/api/trips").status_code == 200, "ACCESS_TOKEN gate + cookie")
-server.ACCESS_TOKEN = ""
+check(c2.get("/").status_code == 200 and c2.get("/api/me").status_code == 401, "Page opens signed out; API doesn't")
+check(c2.post("/api/auth/signup", json={"email": "tester@example.com", "password": "another pass"}).status_code == 409,
+      "Same email can't sign up twice")
+check(c2.post("/api/auth/signup", json={"email": "x@y.co", "password": "short"}).status_code == 400, "Short password refused")
+check(c2.post("/api/auth/login", json={"email": "tester@example.com", "password": "wrong pass!"}).status_code == 401,
+      "Wrong password refused")
+r = c2.post("/api/auth/login", json={"email": " TESTER@example.com", "password": "correct horse"})
+check(r.status_code == 200 and c2.get("/api/me").status_code == 200, "Sign in (email case/space ignored)")
+st = {"tabs": [{"id": "abc1", "name": "Gym", "from": "My location", "to": "Barclays Center"},
+               {"id": "BAD ID!", "name": "x", "from": "a", "to": "b"}],
+      "prefs": {"order": ["stations", "home", "bm:abc1"], "names": {"home": "Casa"}}}
+c2.put("/api/me/state", json=st)
+me = c.get("/api/me").json  # the other device sees it
+check([x["name"] for x in me["state"]["tabs"]] == ["Gym"] and me["state"]["prefs"]["names"] == {"home": "Casa"},
+      f"Tabs + tab settings saved per account, bad ids dropped ({me['state']})")
+r = c2.put("/api/me/home", json={"text": "40.63389,-74.02165"})
+check(r.status_code == 200 and abs(c.get("/api/me").json["user"]["home"]["lat"] - 40.63389) < 1e-6, "Home saved")
+check(c2.post("/api/me/password", json={"current": "nope nope", "new": "brand new pass"}).status_code == 400,
+      "Password change needs the current password")
+r = c2.post("/api/me/password", json={"current": "correct horse", "new": "brand new pass"})
+check(r.status_code == 200 and c2.get("/api/me").status_code == 200 and c.get("/api/me").status_code == 401,
+      "Password change keeps this device signed in, signs out the others")
+check(c.post("/api/auth/login", json={"email": "tester@example.com", "password": "brand new pass"}).status_code == 200,
+      "New password works")
+c3 = server.app.test_client()
+codes = [c3.post("/api/auth/login", json={"email": "nobody@example.com", "password": "guess guess"}).status_code
+         for _ in range(12)]
+check(codes[-1] == 429, f"Repeated wrong sign-ins get rate limited ({codes[-3:]})")
+rid = c.post("/api/rides", json={"kind": "any", "train": "R1", "dst": {"lat": 40.73, "lng": -73.99}}).json["id"]
+check(c3.get(f"/api/rides/{rid}").status_code == 401 and c.get(f"/api/rides/{rid}").status_code == 200,
+      "Rides are private to the user who started them")
+c2.post("/api/auth/logout")
+check(c2.get("/api/me").status_code == 401, "Sign out")
 
 print("\nAll passed." if not FAILED else f"\n{FAILED} failed.")
 sys.exit(1 if FAILED else 0)
