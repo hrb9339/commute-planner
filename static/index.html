@@ -61,6 +61,8 @@
   .col-a, .col-b { display:contents; }
   #ride { order:1 } #picker { order:2 } #stCard { order:3 } #stBoard { order:4 } #anyCard { order:5 }
   #planCard { order:6 } #optsCard { order:7 } #alertsCard { order:8 } #walkCard { order:9 }
+  /* on a ride, the ride card replaces the trip's plan (it comes back when the ride ends) */
+  body.riding #planCard, body.riding #optsCard, body.riding #anyCard, body.riding #walkCard { display:none !important; }
   @media (min-width: 900px) {
     main { padding:0 28px 40px; }
     .top { margin:0 -28px; padding:14px 28px; gap:18px; }
@@ -1304,6 +1306,7 @@ async function changeTrain(train) {
 async function endRide() {
   if (ride) api(`/api/rides/${ride.id}`, { method: 'DELETE' }).catch(() => {});
   ride = null; localStorage.removeItem('ride'); clearTimeout(rideTimer); $('#ride').hidden = true;
+  document.body.classList.remove('riding');
   if (wakeLock) wakeLock.release();
 }
 
@@ -1336,7 +1339,7 @@ function pushLineHTML(r) {
 let rideView = null;  // {tlKey, map, layer, mapKey}: kept between ride refreshes
 function dropRideView() { if (rideView && rideView.map) rideView.map.remove(); rideView = null; }
 function renderRide(r) {
-  const el = $('#ride'); el.hidden = false;
+  const el = $('#ride'); el.hidden = false; document.body.classList.add('riding');
   const btns = `<div class="row" style="margin-top:12px"><button class="plain" id="rideRefresh">Refresh</button>
     <button class="plain" id="ridePick">Wrong train?</button><button class="plain" id="rideEnd">End ride</button></div>`;
   // New alerts since we last looked -> banner + sound
@@ -1475,7 +1478,7 @@ async function drawRideMap(r) {
   if (!rideView.map || rideView.map.getContainer() !== box) {
     const map = rideView.map = new ml.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/dark',
       center: [-73.98, 40.70], zoom: 11, pitch: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false,
-      touchPitch: false, cooperativeGestures: false, attributionControl: { compact: true } });
+      touchPitch: false, cooperativeGestures: true, attributionControl: { compact: true } });  // cooperative: one finger scrolls the page, two move the map
     map.touchZoomRotate.disableRotation(); map.keyboard.disable();
     rideView.mapKey = null; rideView.ready = false;
     map.on('load', () => {
