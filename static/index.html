@@ -138,6 +138,8 @@
   .btn.primary:disabled { opacity:.6; }
   .btn.danger { color:var(--bad); }
   .btn.wide { width:100%; padding:13px; font-size:16px; }
+  .btn.here { display:inline-flex; align-items:center; gap:7px; margin-top:10px; }
+  .btn.here svg { width:15px; height:15px; fill:var(--amber); }
   .chip.on, button.plain.on { background:var(--ink); color:#000; border-color:transparent; }
   .small { font-size:12px; padding:6px 12px; margin-top:8px; }
   .field, input.wide, input[type=time] { font:inherit; font-size:16px; color:var(--ink); background:var(--card-2); border:1px solid var(--line-2);
@@ -200,7 +202,8 @@
   .opt-times .lbl { color:var(--amber); font-size:13px; font-weight:600; letter-spacing:0; margin-right:6px; }
   .opt-dur { color:var(--mute); font-size:13px; white-space:nowrap; }
   .opt-sub { margin-top:4px; display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
-  .opt-in { color:var(--amber); font-size:14px; font-weight:600; }  /* how soon to leave */
+  .opt-in { color:var(--good); font-size:14px; font-weight:600; }  /* how soon to leave: green, red under 10 min */
+  .opt-in.soon, .big.soon { color:var(--bad); } .big.later { color:var(--good); }
   .opt .chain { margin-top:8px; color:var(--mute); font-size:13px; }
   details.opt > summary { list-style:none; color:inherit; font-size:inherit; }
   details.opt[open] { background:var(--card-3); }
@@ -386,6 +389,7 @@
       <div class="group">
         <div class="row" style="flex-wrap:nowrap"><input id="setHome" class="field grow" placeholder="Your home address" autocomplete="street-address">
           <button class="btn primary" id="setHomeSave">Save</button></div>
+        <button class="btn here" id="setHomeHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg>Use my current location</button>
         <div class="sub" id="setHomeMsg"></div>
       </div>
 
@@ -523,7 +527,7 @@ function drawMe() { $('#meBtn').textContent = initial(); $('#setAvatar').textCon
 // ------------------------------------------------------------- settings
 function openSettings() {
   $('#setName').value = me.name || ''; $('#setEmail').textContent = me.email;
-  $('#setHome').value = me.home ? me.home.text : '';
+  $('#setHome').value = me.home && !me.home.pinned ? me.home.text : '';
   $('#setHomeMsg').textContent = me.home ? `Saved: ${me.home.name}` : 'Your Home tab plans from wherever you are to here.';
   $('#setHomeMsg').className = 'sub';
   $('#pwCur').hidden = !me.has_password; $('#pwCur').value = $('#pwNew').value = '';
@@ -556,6 +560,23 @@ async function saveHome(text, msgEl) {
   return true;
 }
 $('#setHomeSave').onclick = () => saveHome($('#setHome').value.trim(), $('#setHomeMsg'));
+// "Use my current location": a fresh fix (not the 1-min cache), saved as the exact point
+async function saveHomeHere(msgEl) {
+  msgEl.className = 'sub'; msgEl.textContent = 'Getting your location…';
+  let p;
+  try {
+    p = await new Promise((ok, fail) => navigator.geolocation
+      ? navigator.geolocation.getCurrentPosition(x => ok(x.coords), e => fail(new Error("Couldn't get your location (" + e.message + ").")),
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+      : fail(new Error('Location not available in this browser.')));
+  } catch (e) { msgEl.className = 'err'; msgEl.textContent = e.message; return; }
+  const r = await send('/api/me/home', { lat: p.latitude, lng: p.longitude }, 'PUT');
+  if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || "Couldn't save that."; return; }
+  me.home = r.home; $('#setHome').value = '';
+  msgEl.className = 'sub ok'; msgEl.textContent = `Saved: ${r.home.name}`;
+  if (trip === 'home') { data = null; showAnyCard(); load(); }
+}
+$('#setHomeHere').onclick = () => saveHomeHere($('#setHomeMsg'));
 $('#setHome').addEventListener('keydown', e => { if (e.key === 'Enter') $('#setHomeSave').click(); });
 $('#pwSave').onclick = async () => {
   const msg = $('#pwMsg'), btn = $('#pwSave');
@@ -861,7 +882,7 @@ function optHTML(o) {
   const hurry = o.leave_by < data.now;
   return `<details class="opt"><summary>
       <div class="opt-top"><div class="opt-times">${hurry ? '<span class="lbl">Leave</span><span class="warn">now</span>' : `<span class="lbl">Leave by</span>${fmt(o.leave_by)}`}<span class="to">→</span>${fmt(o.door)}</div></div>
-      <div class="opt-sub"><span class="opt-in">${hurry ? '' : mins(o.leave_by - data.now) <= 0 ? 'Leave now' : `Leave in ${mins(o.leave_by - data.now)} min`}</span>
+      <div class="opt-sub"><span class="opt-in${mins(o.leave_by - data.now) < 10 ? ' soon' : ''}">${hurry ? '' : mins(o.leave_by - data.now) <= 0 ? 'Leave now' : `Leave in ${mins(o.leave_by - data.now)} min`}</span>
         <span class="opt-dur">${mins(o.door - o.leave_by)} min trip</span></div>
       <div class="chain">${chainHTML(o, true)}${savesTag(o)}</div></summary>${detailsHTML(o)}</details>`;
 }
@@ -897,7 +918,7 @@ function render() {
     const leave = inMin <= 0 ? 'Leave now' : inMin < 60 ? `Leave in ${inMin} min` : `Leave ${fmt(pick.leave_by)}`;
     const steps = detailsHTML(pick);
     hero.innerHTML = `<div class="hero-grid">
-        <div><div class="big ${inMin <= 0 ? 'warn' : ''}">${leave}</div>
+        <div><div class="big ${inMin < 10 ? 'soon' : 'later'}">${leave}</div>
           <div class="sub">${inMin > 0 && inMin < 60 ? fmt(pick.leave_by) : 'from your door'}</div></div>
         <div class="right"><div class="big">${fmt(pick.door)}</div><div class="sub">arrive · ${mins(pick.door - pick.leave_by)} min</div></div></div>
       <div class="chain">${chainHTML(pick, false)}${savesTag(pick)}</div>
@@ -933,10 +954,13 @@ function homeSetup() {
   $('#hero').innerHTML = `<div class="setup"><div class="big" style="font-size:28px">Where's home?</div>
       <div class="sub" style="margin-top:6px">Set it once. Home always plans from wherever you are.</div>
       <div class="row"><input id="homeQuick" class="field grow" placeholder="Your home address" autocomplete="street-address">
-        <button class="btn primary" id="homeQuickSave">Save</button></div><div class="sub" id="homeQuickMsg" style="margin-top:8px"></div></div>`;
+        <button class="btn primary" id="homeQuickSave">Save</button></div>
+      <button class="btn here" id="homeQuickHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg>I'm home now: use my current location</button>
+      <div class="sub" id="homeQuickMsg" style="margin-top:8px"></div></div>`;
   $('#optsCard').hidden = true; $('#status').textContent = '';
   const go = () => saveHome($('#homeQuick').value.trim(), $('#homeQuickMsg'));
   $('#homeQuickSave').onclick = go;
+  $('#homeQuickHere').onclick = () => saveHomeHere($('#homeQuickMsg'));
   $('#homeQuick').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 }
 async function loadAny() {
@@ -946,6 +970,14 @@ async function loadAny() {
   $('#anyMsg').textContent = 'Finding routes…';
   let from, to;
   try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) { anyErr(e.message); return null; }
+  if (trip === 'home' && lastPos) {  // standing at home: nothing to plan
+    const dy = (lastPos.lat - me.home.lat) * 111320, dx = (lastPos.lng - me.home.lng) * 84300;  // metres at NYC latitude
+    if (Math.hypot(dx, dy) < 150) {
+      $('#anyMsg').textContent = ''; $('#optsCard').hidden = true; $('#status').textContent = '';
+      $('#hero').innerHTML = '<div class="big">You\'re home</div><div class="sub" style="margin-top:6px">Routes show up here when you\'re out.</div>';
+      return null;
+    }
+  }
   const res = await api(`/api/any/plan?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const d = await res.json();
   if (!res.ok || d.error) { anyErr(d.error || 'Something went wrong.'); return null; }

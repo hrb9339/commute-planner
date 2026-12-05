@@ -307,12 +307,26 @@ def put_home():
     u, err = need_user()
     if err:
         return err
-    text = str(body().get("text", "")).strip()[:200]
-    if not text:
+    b = body()
+    text = str(b.get("text", "")).strip()[:200]
+    here = b.get("lat") is not None and b.get("lng") is not None
+    if not text and not here:
         save_user(u["id"], home=None)
         return jsonify({"home": None})
     if limited(("home", u["id"]), 20, 3600):
         return too_many()
+    if here:  # "use where I am now": keep the exact point, name it by its street address when Google can
+        try:
+            lat, lng = float(b["lat"]), float(b["lng"])
+        except (TypeError, ValueError):
+            return jsonify({"error": "Bad location."}), 400
+        if not (40 < lat < 41.2 and -74.5 < lng < -73.4):
+            return jsonify({"error": "That location isn't in the NYC area."}), 400
+        lat, lng = round(lat, 5), round(lng, 5)
+        name = router.reverse_geocode(lat, lng, os.environ.get("GOOGLE_MAPS_API_KEY", "")) or "Pinned location"
+        home = {"text": f"{lat},{lng}", "name": name, "lat": lat, "lng": lng, "pinned": True}
+        save_user(u["id"], home=json.dumps(home))
+        return jsonify({"home": home})
     try:
         g = router.geocode(text, os.environ.get("GOOGLE_MAPS_API_KEY", ""))
     except Exception as e:

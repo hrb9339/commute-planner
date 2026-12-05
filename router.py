@@ -170,6 +170,37 @@ def geocode(text, key):
     return res
 
 
+def reverse_geocode(lat, lng, key):
+    """Street address for a point (Geocoding API), or None if there's no key or the API isn't enabled."""
+    k = f"rev:{lat:.5f},{lng:.5f}"
+    if k in _geo_cache:
+        return _geo_cache[k]
+    if not key:
+        return None
+    try:
+        r = requests.get("https://maps.googleapis.com/maps/api/geocode/json", timeout=10,
+                         params={"latlng": f"{lat},{lng}", "key": key, "result_type": "street_address|premise"})
+        res = r.json().get("results") or []
+        addr = res[0]["formatted_address"] if res else None
+    except Exception:
+        addr = None
+    if not addr:  # Geocoding API not enabled: use the closest place's address (Places API New), as a label only
+        try:
+            r = requests.post("https://places.googleapis.com/v1/places:searchNearby", timeout=10,
+                              headers={"X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.formattedAddress"},
+                              json={"maxResultCount": 1, "rankPreference": "DISTANCE",
+                                    "locationRestriction": {"circle": {"center": {"latitude": lat, "longitude": lng},
+                                                                       "radius": 60.0}}})
+            pl = r.json().get("places") or []
+            addr = f"Near {pl[0]['formattedAddress']}" if pl else None
+        except Exception:
+            addr = None
+    if addr:
+        trim(_geo_cache)
+        _geo_cache[k] = addr
+    return addr
+
+
 def nearby_stations(lat, lng, S):
     out = []
     for p, (name, slat, slng, _) in STATIONS.items():

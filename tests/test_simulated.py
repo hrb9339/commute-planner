@@ -214,6 +214,12 @@ check([x["name"] for x in me["state"]["tabs"]] == ["Gym"] and me["state"]["prefs
       f"Tabs + tab settings saved per account, bad ids dropped ({me['state']})")
 r = c2.put("/api/me/home", json={"text": "40.63389,-74.02165"})
 check(r.status_code == 200 and abs(c.get("/api/me").json["user"]["home"]["lat"] - 40.63389) < 1e-6, "Home saved")
+r = c2.put("/api/me/home", json={"lat": 40.6339012, "lng": -74.0216488})
+h = r.json.get("home") or {}
+check(r.status_code == 200 and h.get("pinned") and h["text"] == "40.6339,-74.02165" and h["name"],
+      f"Home from current location: exact point kept, named ({h})")
+check(c2.put("/api/me/home", json={"lat": 51.5, "lng": -0.12}).status_code == 400, "Home outside NYC refused")
+r = c2.put("/api/me/home", json={"text": "40.63389,-74.02165"})
 check(c2.post("/api/me/password", json={"current": "nope nope", "new": "brand new pass"}).status_code == 400,
       "Password change needs the current password")
 r = c2.post("/api/me/password", json={"current": "correct horse", "new": "brand new pass"})
