@@ -84,6 +84,10 @@
   /* hold-a-tab menu, iOS style: tab lifts, screen blurs, glass menu springs out under it */
   .tabs button { transition:transform .25s ease, background .2s, color .2s; }
   .tabs button.pressing { transform:scale(.92); }
+  .tabs button.drag-src { opacity:0; }
+  .tab-ghost { position:fixed; z-index:40; margin:0; pointer-events:none; font:inherit; font-size:14px; font-weight:600; padding:8px 14px;
+               border:0; border-radius:99px; white-space:nowrap; background:rgba(255,255,255,.96); color:#000;
+               box-shadow:0 12px 34px rgba(0,0,0,.55); transform:scale(1.12); }
   #ctx { position:fixed; inset:0; z-index:30; }
   #ctx[hidden] { display:none; }
   .ctx-dim { position:absolute; inset:0; background:rgba(0,0,0,.3); opacity:0; transition:opacity .25s;
@@ -261,7 +265,7 @@
     <div class="row" style="margin-top:8px"><button class="plain" id="anyGo"><b>Find routes</b></button>
       <button class="plain" id="saveBm">Save as tab</button><button class="plain" id="cancelEdit" hidden>Cancel</button></div>
     <div class="sub" id="anyMsg" style="margin-top:6px"></div>
-    <div class="sub" id="tabTip" style="margin-top:6px">Tip: hold any tab to rename it. Saved tabs can also be edited or deleted.</div>
+    <div class="sub" id="tabTip" style="margin-top:6px">Tip: hold a tab to rename it, or hold and slide to move it. Saved tabs can also be edited or deleted.</div>
   </div>
 
   <div class="card" id="planCard">
@@ -348,31 +352,77 @@ let editingBm = false;   // true while changing a saved tab's From / To
 async function initTabs() {
   configTrips = await (await fetch('/api/trips')).json();
   drawTabs();
-  let holdTimer = null, pressTimer = null, held = false, start = null, pressed = null;
-  const release = () => { clearTimeout(holdTimer); clearTimeout(pressTimer); if (pressed) pressed.classList.remove('pressing'); pressed = null; };
-  $('#tabs').onclick = e => {
+  const bar = $('#tabs');
+  let holdTimer = null, pressTimer = null, held = false, down = false, start = null, pressed = null, drag = null;
+  const release = () => { clearTimeout(holdTimer); clearTimeout(pressTimer); if (pressed) pressed.classList.remove('pressing'); };
+  bar.onclick = e => {
     if (held) { held = false; return; }      // the hold already opened the menu
     const id = e.target.dataset.id; if (id) selectTab(id);
   };
-  // touch and hold (or right-click) a tab -> menu. The tab shrinks while held, like iOS.
-  $('#tabs').addEventListener('pointerdown', e => {
+  // touch and hold a tab -> menu (the tab shrinks while held, like iOS); keep holding and slide -> move it
+  bar.addEventListener('pointerdown', e => {
     const id = e.target.dataset.id; if (!id || id === 'any') return;
-    held = false; start = [e.clientX, e.clientY]; pressed = e.target;
-    pressTimer = setTimeout(() => { if (pressed) pressed.classList.add('pressing'); }, 150);
+    held = false; down = true; start = [e.clientX, e.clientY]; pressed = e.target;
+    pressTimer = setTimeout(() => pressed.classList.add('pressing'), 150);
     holdTimer = setTimeout(() => {
-      held = true; const btn = pressed; release();
+      held = true; release();
+      if (e.pointerType === 'mouse') bar.setPointerCapture(e.pointerId);  // touch is captured already
       if (navigator.vibrate) navigator.vibrate(12);
-      openMenu(id, btn);
+      openMenu(id, pressed);
     }, 500);
   });
-  $('#tabs').addEventListener('pointermove', e => {
-    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) release();  // scrolling, not holding
+  bar.addEventListener('pointermove', e => {
+    if (!start) return;
+    const moved = Math.hypot(e.clientX - start[0], e.clientY - start[1]);
+    if (!held) { if (moved > 10) { release(); start = null; } return; }  // scrolling, not holding
+    if (down && !drag && moved > 8) drag = startDrag(pressed, e.clientX);
+    if (drag) moveDrag(drag, e.clientX);
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#tabs').addEventListener(t, release));
-  $('#tabs').addEventListener('contextmenu', e => {
+  const up = () => { release(); down = false; start = null; if (drag) { endDrag(drag); drag = null; } };
+  bar.addEventListener('pointerup', up);
+  bar.addEventListener('pointercancel', up);
+  bar.addEventListener('pointerleave', () => { if (!held) release(); });
+  // once the hold has fired, a sliding finger moves the tab instead of scrolling the bar
+  bar.addEventListener('touchmove', e => { if (held && down) e.preventDefault(); }, { passive: false });
+  bar.addEventListener('contextmenu', e => {
     const id = e.target.dataset.id; e.preventDefault();
     if (id && id !== 'any' && !held) openMenu(id, e.target);
   });
+}
+
+// ---- drag a tab to a new place (after the hold)
+function startDrag(src, x) {
+  closeMenu(true);
+  const r = src.getBoundingClientRect(), ghost = src.cloneNode(true);
+  ghost.className = 'tab-ghost'; ghost.removeAttribute('data-id');
+  Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  document.body.appendChild(ghost);
+  src.classList.add('drag-src');
+  return { src, ghost, dx: x - r.left };
+}
+function moveDrag(d, x) {
+  d.ghost.style.left = (x - d.dx) + 'px';
+  const bar = $('#tabs'), br = bar.getBoundingClientRect();
+  if (x < br.left + 36) bar.scrollLeft -= 8; else if (x > br.right - 36) bar.scrollLeft += 8;  // edge auto-scroll
+  const others = [...bar.querySelectorAll('button')].filter(b => b !== d.src && b.dataset.id !== 'any');
+  const before = others.find(b => { const q = b.getBoundingClientRect(); return x < q.left + q.width / 2; }) || $('#tabs button[data-id="any"]');
+  if (before === d.src.nextElementSibling) return;
+  // FLIP: slide the other tabs into their new places
+  const all = [...bar.querySelectorAll('button')], old = new Map(all.map(b => [b, b.getBoundingClientRect().left]));
+  bar.insertBefore(d.src, before);
+  all.forEach(b => {
+    const dx = old.get(b) - b.getBoundingClientRect().left;
+    if (!dx || b === d.src) return;
+    b.style.transition = 'none'; b.style.transform = `translateX(${dx}px)`;
+    requestAnimationFrame(() => { b.style.transition = 'transform .22s ease'; b.style.transform = ''; });
+  });
+}
+function endDrag(d) {
+  const r = d.src.getBoundingClientRect();
+  d.ghost.style.transition = 'left .2s ease, transform .2s ease'; d.ghost.style.left = r.left + 'px'; d.ghost.style.transform = 'scale(1)';
+  setTimeout(() => { d.ghost.remove(); d.src.classList.remove('drag-src'); }, 200);
+  const order = [...$('#tabs').querySelectorAll('button')].map(b => b.dataset.id).filter(id => id && id !== 'any');
+  localStorage.setItem('tabOrder', JSON.stringify(order));
 }
 
 // ---- hold-a-tab menu (iOS style): rename any tab; saved tabs can also change From/To or be deleted
@@ -397,10 +447,10 @@ function openMenu(id, btn) {
   const c = $('#ctx'); c.className = ''; c.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('open')));
 }
-function closeMenu() {
+function closeMenu(fast) {
   const c = $('#ctx'); $('#alertInput').blur();
   c.classList.remove('open', 'alerting');
-  setTimeout(() => { c.hidden = true; c.className = ''; }, 260);
+  if (fast) { c.hidden = true; c.className = ''; } else setTimeout(() => { c.hidden = true; c.className = ''; }, 260);
   ctxId = null;
 }
 function iosAlert({ title, msg = '', input = null, ok, danger = false, onOk }) {
@@ -408,7 +458,7 @@ function iosAlert({ title, msg = '', input = null, ok, danger = false, onOk }) {
   const inp = $('#alertInput'); inp.hidden = input == null; if (input != null) inp.value = input;
   $('#alertOk').textContent = ok; $('#alertOk').classList.toggle('danger', danger);
   alertOk = onOk; $('#ctx').classList.add('alerting');
-  if (input != null) setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  if (input != null) { inp.focus(); inp.select(); }  // in the tap itself, so iOS opens the keyboard
 }
 $('#ctxDim').onclick = closeMenu;
 $('#ctxLift').onclick = closeMenu;
@@ -425,7 +475,7 @@ $('#ctxMenu').onclick = e => {
     closeMenu();
     if (trip !== id) selectTab(id);
     editingBm = true; showAnyCard();
-    $('#anyCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const to = $('#anyTo'); to.focus(); to.setSelectionRange(to.value.length, to.value.length);  // keyboard up
   }
 };
 function renameTab(id, v) {
@@ -442,9 +492,12 @@ function renameTab(id, v) {
 function drawTabs() {
   const ids = [...configTrips.map(t => t.id), 'stations', ...bookmarks().map(b => 'bm:' + b.id), 'any'];
   if (!ids.includes(trip)) trip = configTrips[0].id;
-  $('#tabs').innerHTML = configTrips.map(t => `<button data-id="${t.id}">${esc(tabName(t.id, t.name))}</button>`).join('') +
-    `<button data-id="stations">${esc(tabName('stations', 'Next trains'))}</button>` +
-    bookmarks().map(b => `<button data-id="bm:${b.id}">${esc(b.name)}</button>`).join('') +
+  const items = [...configTrips.map(t => [t.id, tabName(t.id, t.name)]), ['stations', tabName('stations', 'Next trains')],
+                 ...bookmarks().map(b => ['bm:' + b.id, b.name])];
+  const order = JSON.parse(localStorage.getItem('tabOrder') || '[]');  // your drag order; new tabs go at the end
+  const rank = id => order.includes(id) ? order.indexOf(id) : 1000 + items.findIndex(x => x[0] === id);
+  items.sort((a, b) => rank(a[0]) - rank(b[0]));
+  $('#tabs').innerHTML = items.map(([id, name]) => `<button data-id="${id}">${esc(name)}</button>`).join('') +
     `<button class="add" data-id="any">Anywhere +</button>`;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === trip));
   const on = $('#tabs button.on'); // keep the selected tab visible in the scrolling tab bar

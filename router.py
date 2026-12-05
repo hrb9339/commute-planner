@@ -262,11 +262,13 @@ def raptor(trips, S, egress, ready0=None, arr1=None, max_rides=None):
             ready_par[0][p] = ("seed", lbl)
     best_door = INF
     results = {}
+    tau = {}  # best arrival at each platform over all rounds: a journey with more rides must beat it
 
     def finish_round(k, arr_k):
         nonlocal best_door
         rk, rp = {}, {}
         for q, a in arr_k.items():
+            tau[q] = min(tau.get(q, INF), a)
             for q2, sec in foot.get(q, [(q, S.gap)]):
                 v = a + sec
                 if v < rk.get(q2, INF):
@@ -297,8 +299,9 @@ def raptor(trips, S, egress, ready0=None, arr1=None, max_rides=None):
             boarded = None
             for s, a, d in t["seq"]:
                 if boarded:
-                    # skip arrivals that can't beat the best door time already found
-                    if a < arr_k.get(s, INF) and a < best_door:
+                    # skip arrivals that can't beat the best door time already found, or an arrival
+                    # with fewer rides (else e.g. "R the wrong way, then R back" ties the direct R)
+                    if a < arr_k.get(s, INF) and a < tau.get(s, INF) and a < best_door:
                         arr_k[s] = a
                         par_k[s] = (t["id"], t["route"], boarded[0], boarded[1], a)
                 else:
@@ -361,6 +364,7 @@ def plan(trips, src, dst, S, key, now=None):
     prep(trips)
     access, egress, walk_only = access_egress(src, dst, S, key)
     found = {}
+    trip_by_id = {t["id"]: t for t in trips}
     t0 = now
     # rerun RAPTOR for start times every step_min so later departures show up too
     while t0 <= now + S.horizon:
@@ -376,10 +380,23 @@ def plan(trips, src, dst, S, key, now=None):
                 continue
             acc = next((l for l in legs if l["type"] == "access"), None)
             p0 = acc["label"] if acc else parent(rides[0]["from_stop"])
-            leave_by = rides[0]["dep"] - access[p0]["sec"]
+            r0 = rides[0]
+            if acc:
+                # RAPTOR boards at the first reachable stop of the train (e.g. 86 St, a long walk back).
+                # Board it instead at whichever nearby station lets you leave home latest.
+                best = (r0["dep"] - access[p0]["sec"], r0["from_stop"], r0["dep"], p0)
+                for s, a, d in trip_by_id[r0["trip"]]["seq"]:
+                    if s == r0["to_stop"]:
+                        break
+                    pp, dep = parent(s), d or a
+                    if pp in access and dep and dep - access[pp]["sec"] > best[0]:
+                        best = (dep - access[pp]["sec"], s, dep, pp)
+                _, r0["from_stop"], r0["dep"], p0 = best
+                acc["label"], acc["stop"] = p0, r0["from_stop"]
+            leave_by = r0["dep"] - access[p0]["sec"]
             key_ = tuple(l["trip"] for l in rides)
-            if key_ in found:
-                continue
+            if key_ in found and found[key_]["leave_by"] >= leave_by:
+                continue  # same trains already found with a later (or equal) leave time
             label, out_legs, n = describe(legs, parent(q), egress[parent(q)], S)
             found[key_] = {"leave_by": leave_by, "door": door, "label": label, "legs": out_legs,
                            "rides": n, "start": station_label_long(p0), "walk_to_start": round(access[p0]["walk"] / 60, 1),

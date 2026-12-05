@@ -173,6 +173,20 @@ parsed, _ = server.parse_feed(encode([trip("RT", "R", 60, [("R28N", 0), ("R65N",
 check(list(parsed[0]["stops"]) == ["R28N", "R27N"], f"Timing point R65N dropped ({list(parsed[0]['stops'])})")
 check(server.plain_alert("Expect [2][4]  delays.\nUse [R]") == "Expect 2 4 delays. Use R", "Alert text cleaned for push")
 
+# 9. Anywhere boards at the nearest station that works, never "R the wrong way, then R back"
+#    (bug seen live: Bay Ridge -> Jay St said walk to Bay Ridge Av, R south to 77 St, R north)
+reset_feeds()
+R_N_FULL = [("R45N", 0), ("R44N", 2), ("R43N", 2), ("R42N", 2)] + R_N[1:]
+R_S = [("R41S", 0), ("R42S", 2), ("R43S", 1.5), ("R44S", 2), ("R45S", 2)]
+FEEDS["nqrw"] = [trip("RN1", "R", 12, R_N_FULL), trip("RN2", "R", 24, R_N_FULL),
+                 trip("RS1", "R", 6, R_S), trip("RS2", "R", 16, R_S)]
+FEEDS["bdfm"] = []
+CLOCK[0] = T0; refresh()
+j = c.get("/api/any/plan?from=40.63389,-74.02165&to=40.692338,-73.987342").json
+starts = [(o["legs"][0]["from"], o["rides"]) for o in j["options"]]
+check(starts and all(s.startswith("Bay Ridge") and n == 1 for s, n in starts),
+      f"Home→Jay St: R direct from Bay Ridge Av only ({starts})")
+
 # 6. Token gate
 server.ACCESS_TOKEN = "abc"
 c2 = server.app.test_client()
