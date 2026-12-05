@@ -7,15 +7,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Commute">
-<meta name="theme-color" content="#050505">
+<meta name="theme-color" content="#05060a">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json?v=3">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3">
 <link rel="icon" href="/icon-192.png?v=3">
 <style>
-  /* Sleek dark theme with the icon's amber as the accent. System font, CSS only, no libraries. */
+  /* Liquid-glass dark theme: colour glows behind translucent frosted cards, the icon's amber as the accent.
+     System font, CSS only, no libraries. */
   :root {
-    --bg:#050505; --card:#0f0f11; --card-2:#17171a; --card-3:#202024; --line:rgba(255,255,255,.07); --line-2:rgba(255,255,255,.12);
+    --bg:#05060a; --card:rgba(255,255,255,.065); --card-2:rgba(255,255,255,.07); --card-3:rgba(255,255,255,.12);
+    --line:rgba(255,255,255,.1); --line-2:rgba(255,255,255,.16); --edge:rgba(255,255,255,.14); --hi:rgba(255,255,255,.2);
+    --glass-blur:blur(24px) saturate(170%);
     --ink:#f5f5f7; --mute:rgba(235,235,245,.62); --faint:rgba(235,235,245,.36);
     --amber:#F6BC26; --amber-soft:rgba(246,188,38,.14); --good:#30d158; --warn:#ff9f0a; --bad:#ff453a; --r:20px;
     color-scheme: dark;
@@ -30,18 +33,20 @@
     margin:0; min-height:100vh; color:var(--ink);
     font:15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
     -webkit-font-smoothing:antialiased;
-    background:
-      radial-gradient(80vmax 46vmax at 50% -12%, rgba(246,188,38,.11), transparent 62%),
-      radial-gradient(60vmax 40vmax at 100% 110%, rgba(246,140,38,.06), transparent 60%),
-      var(--bg);
-    background-attachment:fixed;
   }
+  /* the colour glows: a fixed layer (iOS Safari ignores background-attachment:fixed) */
+  body::after { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:
+      radial-gradient(60vmax 50vmax at 10% -10%, rgba(0,57,166,.5), transparent 60%),
+      radial-gradient(50vmax 40vmax at 110% 25%, rgba(255,99,25,.32), transparent 60%),
+      radial-gradient(60vmax 50vmax at 50% 120%, rgba(185,51,173,.28), transparent 60%),
+      var(--bg); }
   main { padding:0 max(14px, env(safe-area-inset-right)) calc(36px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
 
   /* header: tabs + your avatar; a dark blurred strip that stays on top, below the status bar */
   .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px;
          margin:0 calc(-1 * max(14px, env(safe-area-inset-left))); padding:calc(env(safe-area-inset-top) + 14px) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
-         background:linear-gradient(rgba(5,5,5,.94), rgba(5,5,5,.78)); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px);
+         background:linear-gradient(rgba(5,6,10,.78), rgba(5,6,10,.42)); -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur);
          border-bottom:1px solid var(--line); }
   .brand { display:none; align-items:center; gap:10px; font-size:18px; font-weight:700; letter-spacing:-.3px; white-space:nowrap; }
   .brand img { width:30px; height:30px; border-radius:8px; }
@@ -69,13 +74,16 @@
   @media (min-width: 1500px) { .cols { grid-template-columns:minmax(420px, 4fr) minmax(0, 8fr); } }
 
   /* surfaces */
-  .card { background:linear-gradient(180deg, rgba(255,255,255,.025), transparent 40%), var(--card); border:1px solid var(--line);
+  .card { background:linear-gradient(180deg, rgba(255,255,255,.04), transparent 45%), var(--card); border:1px solid var(--edge);
+          -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur);
+          box-shadow:inset 0 1px 0 var(--hi), 0 8px 30px rgba(0,0,0,.25);
           border-radius:var(--r); padding:18px; margin-top:12px; overflow:hidden; }
   .card-title { font-size:13px; font-weight:600; color:var(--mute); text-transform:uppercase; letter-spacing:.06em; }
 
   /* tabs: one scrollable pill bar */
   .tabs { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:2px; padding:3px; border-radius:99px;
-          background:var(--card-2); border:1px solid var(--line); }
+          background:var(--card-2); border:1px solid var(--edge); box-shadow:inset 0 1px 0 var(--hi), 0 8px 30px rgba(0,0,0,.25);
+          -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur); }
   .tabs button { min-width:0; font:inherit; font-size:14px; font-weight:600; color:var(--mute); background:none; border:0;
                  padding:8px 13px; border-radius:99px; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px;
                  -webkit-user-select:none; user-select:none; transition:background .2s, color .2s, transform .15s; }
@@ -304,13 +312,11 @@
   .tl-s .tg.on { background:var(--c); color:var(--on-c, #fff); } .tl-s .tg.off { background:var(--good); color:#000; }
   .tl-s .tg.now { background:rgba(48,209,88,.16); color:var(--good); }
   .tl.rN, .tl.rQ, .tl.rR, .tl.rW { --on-c:#000; }
-  .ride-map { height:260px; margin-top:12px; border-radius:18px; overflow:hidden; background:#111;
+  .ride-map { height:260px; margin-top:12px; border-radius:18px; overflow:hidden; background:#000;
               box-shadow:inset 0 0 0 1px var(--line); isolation:isolate; }
-  .ride-map .leaflet-container { background:#111; }
-  .ride-map .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.35); }
-  .ride-map .leaflet-control-attribution { background:rgba(0,0,0,.55); color:#888; font-size:9px; }
-  .ride-map .leaflet-control-attribution a { color:#aaa; }
-  .ride-map .leaflet-bar a { background:#1c1c1f; color:#ddd; border-color:#2c2c30; }
+  .ride-map .maplibregl-ctrl-attrib { background:rgba(0,0,0,.6) !important; color:#777; font-size:9px; }
+  .ride-map .maplibregl-ctrl-attrib a { color:#999; }
+  .ride-map .maplibregl-ctrl-attrib-button { filter:invert(1); opacity:.5; }
   .pick-train, .sugg { display:block; width:100%; text-align:left; margin-top:6px; border-radius:14px !important; }
 
   /* station board */
@@ -345,7 +351,8 @@
   #settings, .sheet { position:fixed; inset:0; z-index:25; background:rgba(0,0,0,.5); opacity:0; transition:opacity .28s; }
   #settings.open, .sheet.open { opacity:1; }
   .sheet-panel { position:absolute; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top) + 10px); margin:0 auto; max-width:560px;
-                 background:#0c0c0e; border:1px solid var(--line); border-bottom:0; border-radius:22px 22px 0 0;
+                 background:rgba(20,21,28,.8); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%);
+                 border:1px solid var(--edge); border-bottom:0; border-radius:22px 22px 0 0; box-shadow:inset 0 1px 0 var(--hi);
                  display:flex; flex-direction:column; transform:translateY(100%); transition:transform .32s cubic-bezier(.2,.9,.25,1); }
   #settings.open .sheet-panel, .sheet.open .sheet-panel { transform:none; }
   .sheet-panel.short { top:auto; max-height:min(80vh, 760px); }
@@ -1415,54 +1422,87 @@ function drawTimeline(r) {
     rideView = Object.assign(rideView || {}, { tlKey: key });
   }
 }
-let leafletP = null;
-function loadLeaflet() {
-  if (window.L) return Promise.resolve(window.L);
-  return leafletP = leafletP || new Promise((ok, bad) => {
+// Ride map: MapLibre + OpenFreeMap's dark vector style (no key), as in nyc-transit-3d, restyled
+// black and flat: no labels, places or buildings, no tilt or rotation. Loaded only for rides.
+let mapLibP = null;
+function loadMapLib() {
+  if (window.maplibregl) return Promise.resolve(window.maplibregl);
+  return mapLibP = mapLibP || new Promise((ok, bad) => {
     const css = document.createElement('link'); css.rel = 'stylesheet';
-    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.append(css);
-    const js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    js.onload = () => ok(window.L); js.onerror = () => { leafletP = null; bad(new Error('map')); }; document.head.append(js);
+    css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+    js.onload = () => ok(window.maplibregl); js.onerror = () => { mapLibP = null; bad(new Error('map')); }; document.head.append(js);
   });
+}
+function blackBasemap(map) {
+  for (const l of map.getStyle().layers) {
+    const id = l.id, set = (k, v) => { try { map.setPaintProperty(id, k, v); } catch (e) {} };
+    if (l.type === 'symbol' || l.type === 'fill-extrusion' || /building|boundary|aeroway|ferry|tunnel|bridge|path|minor|service|rail|pier/.test(id)) {
+      map.setLayoutProperty(id, 'visibility', 'none');
+    } else if (l.type === 'background') set('background-color', '#0a0a0c');
+    else if (/water/.test(id)) l.type === 'fill' ? set('fill-color', '#000') : set('line-color', '#000');
+    else if (l.type === 'fill') { set('fill-color', '#0a0a0c'); set('fill-outline-color', '#0a0a0c'); }
+    else if (l.type === 'line') { set('line-color', /motorway|major|trunk|primary/.test(id) ? '#1c1c20' : '#141417'); set('line-opacity', 1); }
+  }
+}
+const fc = features => ({ type: 'FeatureCollection', features });
+const lineF = (pts, props) => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: pts } });
+const ptF = (p, props) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: p } });
+function rideMapData(r) {
+  const all = r.train.stops, [a, b] = rideSpan(r), ll = x => [x.lng, x.lat], has = x => x && x.lat != null;
+  const col = routeColor(r.train.route), mine = all.slice(a, b + 1).filter(has);
+  const lines = [lineF(all.filter(has).map(ll), { c: '#3a3a40', w: 3 }), lineF(mine.map(ll), { c: col, w: 5 })];
+  const pts = mine.map(x => ptF(ll(x), { k: 'stop', name: x.name }));
+  const fit = mine.map(ll);
+  (r.later || []).forEach(l => {
+    const ps = l.stops.filter(has).map(ll); if (ps.length < 2) return;
+    lines.push(lineF(ps, { c: routeColor(l.route), w: 5 })); fit.push(...ps);
+    ps.forEach(q => pts.push(ptF(q, { k: 'stop' })));
+  });
+  if (has(all[a])) pts.push(ptF(ll(all[a]), { k: 'on', c: col }));
+  if (has(all[b])) pts.push(ptF(ll(all[b]), { k: 'off', c: '#30D158' }));
+  const nx = all.find(x => x.next); if (has(nx)) pts.push(ptF(ll(nx), { k: 'now' }));
+  if (r.dst) { pts.push(ptF([r.dst.lng, r.dst.lat], { k: 'dest' })); fit.push([r.dst.lng, r.dst.lat]); }
+  return { lines: fc(lines), pts: fc(pts), fit, key: r.train.id + '|' + a + '|' + b + '|' + (r.later || []).length };
 }
 async function drawRideMap(r) {
   const box = $('#rideMap');
-  let L; try { L = await loadLeaflet(); } catch (e) { box.hidden = true; return; }
+  let ml; try { ml = await loadMapLib(); } catch (e) { box.hidden = true; return; }
   if (!document.body.contains(box)) return;
   box.hidden = false;
   rideView = rideView || {};
+  rideView.data = rideMapData(r);
   if (!rideView.map || rideView.map.getContainer() !== box) {
-    rideView.map = L.map(box, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
-    // OpenStreetMap's own tiles (no key), darkened in CSS (.ride-map .leaflet-tile-pane)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(rideView.map);
-    rideView.mapKey = null;
-  }
-  const map = rideView.map;
-  if (rideView.layer) rideView.layer.remove();
-  const g = rideView.layer = L.layerGroup().addTo(map);
-  const S = r.train.stops.filter(x => x.lat != null), all = r.train.stops, [a, b] = rideSpan(r);
-  const pt = x => [x.lat, x.lng], col = routeColor(r.train.route);
-  const seg = all.slice(a, b + 1).filter(x => x.lat != null);
-  L.polyline(S.map(pt), { color: '#8e8e93', weight: 3, opacity: .35 }).addTo(g);           // the whole line
-  L.polyline(seg.map(pt), { color: col, weight: 6, opacity: .95 }).addTo(g);              // your part of it
-  const fit = seg.map(pt);
-  (r.later || []).forEach(l => {                                                          // after a switch
-    const pts = l.stops.filter(x => x.lat != null).map(pt);
-    L.polyline(pts, { color: routeColor(l.route), weight: 6, opacity: .95 }).addTo(g); fit.push(...pts);
-    pts.forEach(q => L.circleMarker(q, { radius: 3, color: '#111', weight: 1, fillColor: '#fff', fillOpacity: .9 }).addTo(g));
-  });
-  seg.forEach(x => L.circleMarker(pt(x), { radius: 3.5, color: '#111', weight: 1, fillColor: '#fff', fillOpacity: .95 }).addTo(g)
-    .bindTooltip(`${x.name} · ${fmt(x.arr)}`));
-  const big = (x, fill) => x && x.lat != null && L.circleMarker(pt(x), { radius: 7, color: '#111', weight: 3, fillColor: fill, fillOpacity: 1 })
-    .addTo(g).bindTooltip(`${x.name} · ${fmt(x.arr)}`);
-  big(all[a], col); big(all[b], '#30D158');
-  const nx = all.find(x => x.next);
-  if (nx && nx.lat != null) L.circleMarker(pt(nx), { radius: 11, color: '#30D158', weight: 2, fill: false, className: 'map-ping' }).addTo(g);
-  if (r.dst) { L.circleMarker([r.dst.lat, r.dst.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 }).addTo(g).bindTooltip(esc(r.dest || 'Destination')); fit.push([r.dst.lat, r.dst.lng]); }
-  const key = r.train.id + '|' + a + '|' + b + '|' + (r.later || []).length;
-  if (rideView.mapKey !== key && fit.length) {  // fit only when the plan changes, not on every refresh
-    map.invalidateSize(); map.fitBounds(fit, { padding: [24, 24], maxZoom: 15 }); rideView.mapKey = key;
+    const map = rideView.map = new ml.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/dark',
+      center: [-73.98, 40.70], zoom: 11, pitch: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false,
+      touchPitch: false, cooperativeGestures: false, attributionControl: { compact: true } });
+    map.touchZoomRotate.disableRotation(); map.keyboard.disable();
+    rideView.mapKey = null; rideView.ready = false;
+    map.on('load', () => {
+      blackBasemap(map);
+      box.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');  // credits as the (i) button
+      map.addSource('rl', { type: 'geojson', data: fc([]) });
+      map.addSource('rp', { type: 'geojson', data: fc([]) });
+      map.addLayer({ id: 'rl', type: 'line', source: 'rl', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': ['get', 'c'], 'line-width': ['get', 'w'] } });
+      map.addLayer({ id: 'rp-now', type: 'circle', source: 'rp', filter: ['==', ['get', 'k'], 'now'],
+        paint: { 'circle-radius': 11, 'circle-color': 'rgba(48,209,88,.15)', 'circle-stroke-color': '#30D158', 'circle-stroke-width': 2 } });
+      map.addLayer({ id: 'rp-stop', type: 'circle', source: 'rp', filter: ['==', ['get', 'k'], 'stop'],
+        paint: { 'circle-radius': 3.5, 'circle-color': '#fff', 'circle-stroke-color': '#000', 'circle-stroke-width': 1 } });
+      map.addLayer({ id: 'rp-key', type: 'circle', source: 'rp', filter: ['in', ['get', 'k'], ['literal', ['on', 'off']]],
+        paint: { 'circle-radius': 7, 'circle-color': ['get', 'c'], 'circle-stroke-color': '#000', 'circle-stroke-width': 3 } });
+      map.addLayer({ id: 'rp-dest', type: 'circle', source: 'rp', filter: ['==', ['get', 'k'], 'dest'],
+        paint: { 'circle-radius': 6, 'circle-color': '#000', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+      rideView.ready = true; applyRideMap();
+    });
+  } else applyRideMap();
+}
+function applyRideMap() {
+  const v = rideView; if (!v || !v.ready || !v.data) return;
+  v.map.getSource('rl').setData(v.data.lines); v.map.getSource('rp').setData(v.data.pts);
+  if (v.mapKey !== v.data.key && v.data.fit.length) {  // fit only when the plan changes, not on every refresh
+    const f = v.data.fit, lo = [Math.min(...f.map(p => p[0])), Math.min(...f.map(p => p[1]))], hi = [Math.max(...f.map(p => p[0])), Math.max(...f.map(p => p[1]))];
+    v.map.resize(); v.map.fitBounds([lo, hi], { padding: { top: 28, left: 28, right: 28, bottom: 40 }, maxZoom: 15, duration: 0 }); v.mapKey = v.data.key;
   }
 }
 function wireRide() {
