@@ -12,7 +12,7 @@ A small web app that reads live MTA predictions for **every subway line**.
 - **Live alerts while you ride.** The server re-checks your train and the connecting trains every 15 s, even with your phone locked, and sends a notification when:
   - **the plan changes:** "Change of plan: Stay on the R. The D you were going to catch at 36 St is now leaving 12:02 (was 11:52)." Or the reverse: switch where it wasn't worth it before.
   - **your connection slips 3+ min but is still worth it:** "D at 36 St delayed, still switch."
-  - **you're about 2 min from a switch station:** "36 St in 2 min: SWITCH to the D" or "STAY ON the R." This is the final answer, using the freshest data.
+  - **one stop before you act:** as the train leaves the station before, "Next stop: 36 St. Switch to the D", or "Next stop: 8 St-NYU. Get off" (with the walk and arrival time). At a switch station it mentioned earlier that's no longer worth it: "Next stop: 36 St. Stay on the R."
   - **the MTA posts a new alert** for your lines mid-ride.
 
   The plan doesn't flip for small changes: another option has to be at least 1 min faster. After you pass the switch station, it assumes you switched and follows your new train. If you didn't switch, tap **Wrong train?**
@@ -84,7 +84,7 @@ A walking switch is only suggested if the connecting train leaves at least **wal
 2. It runs a standard transit-routing search (RAPTOR) over the live predictions from all 8 MTA feeds. Round 1 is the best with one train, round 2 with one switch, round 3 with two switches.
 3. Switches use the MTA's published transfer times (`mta_transfers.json`): 0 for same-platform, otherwise their time + 1 min margin. Switching at a station where the MTA lists no time is assumed to take 2 min.
 4. It repeats the search for departures every 3 min over the next 45 min (the live-data window) and keeps the options that aren't beaten on leaving later, arriving earlier, and fewer switches.
-5. **On the train:** it checks every upcoming stop ("if I get off here, what's the best I can do from there?") and recommends the best one. You get the same alerts as your tabs: change of plan, delay, final call ~2 min before your stop, and MTA alerts.
+5. **On the train:** it checks every upcoming stop ("if I get off here, what's the best I can do from there?") and recommends the best one. You get the same alerts as your tabs: change of plan, delay, a "Next stop: … Get off" alert one stop before, and MTA alerts.
 
 **Next trains notes:** underground, your phone's location may lag until it gets Wi-Fi or a cell signal at the station. Times are the MTA's live predictions, the same data as the station countdown clocks. Trains that end at that station are left out, since you can't board them.
 

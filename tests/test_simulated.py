@@ -153,6 +153,21 @@ check(b["station"]["name"].startswith("Atlantic") and len(b["station"]["line_lis
       f"Atlantic Av complex groups lines {b['station']['line_list']}")
 check(any("B Q" in (p or "") for p in plats), f"Platforms labelled ({plats})")
 
+# 8. "Next stop" alerts: one stop before the switch, then one stop before getting off
+reset_feeds(); CLOCK[0] = m(16); refresh(); PUSHES.clear()
+rid = c.post("/api/rides", json={"trip": "to_work", "train": "R1", "sub": {"endpoint": "x", "keys": {}}}).json["id"]
+CLOCK[0] = m(18); refresh(); c.get(f"/api/rides/{rid}")      # next stop is 45 St: nothing to do there yet
+early = [p["title"] for p in PUSHES]
+CLOCK[0] = m(20); refresh(); c.get(f"/api/rides/{rid}")      # left 45 St, next stop 36 St
+check(not any(t.startswith("Next stop") for t in early) and
+      any(p["title"] == "Next stop: 36 St. Switch to the D" for p in PUSHES),
+      f"Alert one stop before the switch ({[p['title'] for p in PUSHES]})")
+CLOCK[0] = m(41); refresh(); c.get(f"/api/rides/{rid}")      # on the D, left Grand St
+check(any(p["title"] == "Next stop: Broadway-Lafayette. Get off" for p in PUSHES),
+      f"Alert one stop before getting off ({[p['title'] for p in PUSHES][-2:]})")
+n = len(PUSHES); refresh(); c.get(f"/api/rides/{rid}")
+check(len(PUSHES) == n, "Each next-stop alert is sent only once")
+
 # 7. Live-feed quirks: timing points (not stations) are dropped; alert text is cleaned for push
 parsed, _ = server.parse_feed(encode([trip("RT", "R", 60, [("R28N", 0), ("R65N", 2), ("R27N", 2)])]))
 check(list(parsed[0]["stops"]) == ["R28N", "R27N"], f"Timing point R65N dropped ({list(parsed[0]['stops'])})")

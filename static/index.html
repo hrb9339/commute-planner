@@ -530,7 +530,8 @@ function drawAlerts() {  // collapsed: just the affected lines; tap to read them
 $('#rewalk').onclick = async () => { await fetch('/api/refresh-walks', { method: 'POST' }); load(); };
 // ------------------------------------------------------------- on-the-train mode
 // The server watches your train every 15 s and pushes a notification if the plan changes,
-// plus a final call ~2 min before the switch station. This page also beeps/vibrates when open.
+// plus a "next stop" alert as the train leaves the station before where you switch or get off.
+// This page also beeps/vibrates when open.
 let ride = JSON.parse(localStorage.getItem('ride') || 'null'), rideTimer = null, audio = null, wakeLock = null;
 if (ride && Date.now() - ride.started > 3 * 3600e3) ride = null;
 let lastEventT = ride ? ride.lastEventT || 0 : 0;
@@ -656,7 +657,7 @@ function renderRide(r) {
         : '<div class="sub">No connecting trains in the feed.</div>'}</div>`).join('');
   const stops = t.stops.map(s => `<span class="${s.transfer || s.end ? 'x' : ''}">${s.name} ${fmt(s.arr)}</span>`).join('');
   const pushLine = r.push
-    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and a final call before the switch.`
+    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and one stop before you switch or get off.`
     : `<span class="warn">Lock-screen alerts off.</span> You'll only get alerts while this page is open. ` +
       (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'On iPhone: Share → Add to Home Screen, open it from there, then start the ride again.' : 'Allow notifications for this site and start the ride again.');
   el.innerHTML = `<div class="row" style="justify-content:space-between"><span>${bullet(t.route)} <b>On the train</b></span>
@@ -669,7 +670,7 @@ function renderRide(r) {
 }
 function pushLineHTML(r) {
   return r.push
-    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and a final call before your stop.`
+    ? `<span class="good">Lock-screen alerts on.</span> You'll get a notification if the plan changes, and one stop before you get off.`
     : `<span class="warn">Lock-screen alerts off.</span> You'll only get alerts while this page is open. ` +
       (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'On iPhone: Share → Add to Home Screen, open it from there, then start the ride again.' : 'Allow notifications for this site and start the ride again.');
 }

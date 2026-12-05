@@ -388,11 +388,13 @@ def ride(trip_id, train_id):
     transfer_ids = {s for x in tc["transfers"] for s in x["from_"]}
     stops = [{"name": stop_name(sid), "arr": a, "transfer": sid in transfer_ids, "end": sid in tc["ends"]}
              for sid, a, d in upcoming]
+    nxt = next(((sid, a) for sid, a, d in upcoming if a > now), (None, None))  # the stop the train hasn't reached yet
 
     stay = best_end(tc, train, now - 30, walk)
     options = []
     if stay:
-        options.append({"kind": "stay", "door": stay[0],
+        options.append({"kind": "stay", "door": stay[0], "end_stop": stay[1], "end_name": station(stay[1])["name"],
+                        "walk_out": round(tc["ends"][stay[1]]["exit_min"] + walk[f"end:{stay[1]}"]),
                         "text": f"Stay on the {train['route']} to {station(stay[1])['name']}",
                         "arr": stay[2]})
     xfers = []
@@ -400,15 +402,15 @@ def ride(trip_id, train_id):
         hit = transfer_arrival(train, x, now - 30)
         if not hit:
             continue
-        _, x_arr = hit
+        x_stop, x_arr = hit
         conns = connections(tc, train, x, x_arr, feed["trips"], walk, n=6)
-        xfers.append({"name": x["name"], "your_arr": x_arr, "connections": conns[:3], "_all": conns,
+        xfers.append({"name": x["name"], "stop": x_stop, "your_arr": x_arr, "connections": conns[:3], "_all": conns,
                       "walk_min": x["walk_sec"] / 60, "walk_source": x["walk_source"],
                       "same_platform": x["same_platform"],
                       "jump_by": jump_rule(tc, x, train["route"], stay[0], feed["trips"], walk) if stay else None})
         if conns:
             c = min(conns, key=lambda c: c["door"])
-            options.append({"kind": "switch", "door": c["door"], "at": x["name"], "x_arr": x_arr, **c,
+            options.append({"kind": "switch", "door": c["door"], "at": x["name"], "x_stop": x_stop, "x_arr": x_arr, **c,
                             "text": f"Switch to the {c['route']} at {x['name']}, then get off at {c['end']}"})
 
     # Best = earliest door; if tied, the earlier switch (once you're on the faster train, it can't leave without you)
@@ -417,7 +419,7 @@ def ride(trip_id, train_id):
     if best and stay and best["kind"] == "switch":
         best["saves_sec"] = stay[0] - best["door"]
     return {"found": True, "now": now, "feed_ts": feed["feed_ts"],
-            "train": {"id": train["id"], "route": train["route"],
+            "train": {"id": train["id"], "route": train["route"], "next_id": nxt[0], "next_arr": nxt[1],
                       "next": stops[0] if stops else None, "stops": stops[:12]},
             "best": best, "stay": next((o for o in options if o["kind"] == "stay"), None),
             "transfers": xfers}
@@ -454,8 +456,8 @@ def ride_candidates(trip_id):
 #
 # Each active ride is re-checked every 15 s on the server (so it works with your phone locked).
 # The plan only changes if the current plan becomes impossible or another option is >= 60 s faster
-# (stops it flip-flopping on 20-second prediction wobble). Changes, a "final call" ~2 min before
-# the switch station, and new MTA alerts are sent as push notifications.
+# (stops it flip-flopping on 20-second prediction wobble). Changes, a "next stop" alert as the train
+# leaves the station before where you switch or get off, and new MTA alerts are sent as push notifications.
 
 try:
     from zoneinfo import ZoneInfo
@@ -468,7 +470,6 @@ RIDES_LOCK = threading.RLock()
 _watcher = {"started": False}
 _vapid = {}
 CHANGE_MIN_GAIN = 60      # seconds an option must beat the current plan by
-FINAL_CALL_SEC = 150      # final call this long before reaching a switch station
 
 
 def hm(ts):
@@ -531,7 +532,7 @@ def find_option(snap, plan):
         if x["name"] == plan["at"]:
             for c in x.get("_all", x["connections"]):
                 if c["trip"] == plan["trip"]:
-                    return {"kind": "switch", "at": x["name"], "x_arr": x["your_arr"], **c,
+                    return {"kind": "switch", "at": x["name"], "x_stop": x["stop"], "x_arr": x["your_arr"], **c,
                             "text": f"Switch to the {c['route']} at {x['name']}, then get off at {c['end']}"}
     return None
 
@@ -608,22 +609,7 @@ def tick(rid):
                     cur["notified_dep"] = plan.get("notified_dep", plan.get("dep"))
                 r["plan"] = cur
 
-    # Switch stations you've been told about at any point get a final call.
-    if r["plan"] and r["plan"]["kind"] == "switch":
-        r["ever"].add(r["plan"]["at"])
-    for x in snap["transfers"]:
-        left = x["your_arr"] - now
-        if 0 <= left <= FINAL_CALL_SEC and x["name"] not in r["final"] and x["name"] in r["ever"]:
-            r["final"].add(x["name"])
-            p = r["plan"]
-            mins_left = max(1, round(left / 60))
-            if p and p["kind"] == "switch" and p["at"] == x["name"]:
-                _, body = describe(snap, p)
-                emit(r, f"{x['name']} in {mins_left} min: SWITCH to the {p['route']}", body, "final")
-            else:
-                _, body = describe(snap, p) if p else ("", "")
-                emit(r, f"{x['name']} in {mins_left} min: STAY ON the {snap['train']['route']}",
-                     f"Not worth switching here right now. {body}", "final")
+    next_stop_alert(r, snap)
 
     # New MTA alerts on your lines since the ride started.
     tc = TRIPS[r["trip"]]
@@ -634,6 +620,30 @@ def tick(rid):
             emit(r, "MTA alert: " + ", ".join(a["routes"]), plain_alert(a["text"]), "alert")
 
     r["snap"], r["t"] = snap, now
+
+
+def next_stop_alert(r, snap):
+    """Once the train leaves the station before where you act, say what to do at the next stop:
+    switch, get off, or stay on (at switch stations you were told about earlier). Once per stop."""
+    p, nid, route = r["plan"], snap["train"].get("next_id"), snap["train"]["route"]
+    if p and p["kind"] == "switch":
+        r["ever"].add(p["at"])
+    if not p or not nid or nid in r["final"]:
+        return
+    _, body = describe(snap, p)
+    if p["kind"] == "switch" and p.get("x_stop") == nid:
+        r["final"].add(nid)
+        emit(r, f"Next stop: {p['at']}. Switch to the {p['route']}", body, "final")
+    elif p["kind"] == "stay" and p.get("end_stop") == nid:
+        r["final"].add(nid)
+        emit(r, f"Next stop: {p['end_name']}. Get off",
+             f"Walk ~{p['walk_out']} min, arrive {hm(p['door'])}.", "final")
+    else:
+        x = next((x for x in snap["transfers"] if x["stop"] == nid and x["name"] in r["ever"]), None)
+        if x:
+            r["final"].add(nid)
+            emit(r, f"Next stop: {x['name']}. Stay on the {route}",
+                 f"Not worth switching here right now. {body}", "final")
 
 
 def ride_state(rid):
@@ -756,17 +766,17 @@ def tick_any(rid):
     p = r["plan"]
     if p:
         r["ever"].add(p["alight"])
-    for o in opts:
-        left = o["alight_arr"] - now
-        if 0 <= left <= FINAL_CALL_SEC and o["alight"] in r["ever"] and o["alight"] not in r["final"]:
-            r["final"].add(o["alight"])
-            n = max(1, round(left / 60))
-            if p and o["alight"] == p["alight"]:
-                emit(r, f"{o['alight_name']} in {n} min: GET OFF" + (f", take the {p['next_route']}" if p.get("next_trip") else ""),
-                     any_body(p), "final")
-            else:
-                emit(r, f"{o['alight_name']} in {n} min: STAY ON the {route}",
-                     "Not worth getting off here right now. " + (any_body(p) if p else ""), "final")
+    # "Next stop" alert once the train leaves the station before where you get off (or were told to)
+    train = next((t for t in feed["trips"] if t["id"] == r["train"]), None)
+    nid = next((s for s, a, d in train["seq"] if a > now), None) if train else None
+    if p and nid and nid not in r["final"] and nid in r["ever"]:
+        r["final"].add(nid)
+        if nid == p["alight"]:
+            emit(r, f"Next stop: {p['alight_name']}. Get off" + (f", take the {p['next_route']}" if p.get("next_trip") else ""),
+                 any_body(p), "final")
+        else:
+            emit(r, f"Next stop: {router.station_label(nid)}. Stay on the {route}",
+                 "Not worth getting off here right now. " + any_body(p), "final")
     lines = {route} | {o["next_route"] for o in opts[:2] if o.get("next_route")}
     for a in get_alerts():
         if a["text"] not in r["seen_alerts"] and lines & set(a["routes"]):
