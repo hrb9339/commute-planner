@@ -255,5 +255,13 @@ check(r.status_code == 200 and c4.get("/api/me").status_code == 401
       and c4.post("/api/auth/login", json={"email": "gone@example.com", "password": "delete me 123"}).status_code == 401,
       "Delete account removes it and signs out")
 
+# Ride started before boarding (train still at its terminal): stops before where you get on aren't choices
+CLOCK[0] = m(10); reset_feeds(); refresh()
+r = c.post("/api/rides", json={"kind": "any", "train": "R1", "board": "R36N", "dst": {"lat": 40.73, "lng": -73.99}}).json
+seq = [x["id"] for x in r["train"]["stops"]]
+early = set(seq[:seq.index("R36N") + 1])
+check(r.get("board", {}).get("id") == "R36N" and bool(r["options"]) and all(o["alight"] not in early for o in r["options"])
+      and seq[0] == "R42N" and bool(r["train"]["stops"][0]["lat"]), "Ride before boarding ignores stops before where you get on")
+
 print("\nAll passed." if not FAILED else f"\n{FAILED} failed.")
 sys.exit(1 if FAILED else 0)

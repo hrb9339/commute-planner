@@ -719,7 +719,7 @@ def tick_any(rid):
     r = RIDES[rid]
     now = time.time()
     feed = get_trips()
-    res = router.ride_decisions(feed["trips"], r["train"], r["egress"], S_ANY, now)
+    res = router.ride_decisions(feed["trips"], r["train"], r["egress"], S_ANY, now, r.get("board"))
     if not res:
         r["miss"] += 1
         if r["miss"] >= 8:
@@ -731,11 +731,11 @@ def tick_any(rid):
     plan = r["plan"]
     # Passed the stop where we said to get off and switch: assume you did, follow the new train.
     if plan and plan.get("next_trip") and plan["alight_arr"] < now - 30:
-        r["train"], r["plan"] = plan["next_trip"], None
+        r["train"], r["plan"], r["board"] = plan["next_trip"], None, plan.get("next_board_stop")
         r["final"].clear(); r["ever"].clear()
         emit(r, f"Now following your {plan['next_route']}",
              f"Assuming you switched at {plan['alight_name']}. If not, tap 'Wrong train?'.", "info", push=False)
-        res = router.ride_decisions(feed["trips"], r["train"], r["egress"], S_ANY, now)
+        res = router.ride_decisions(feed["trips"], r["train"], r["egress"], S_ANY, now, r.get("board"))
         if not res:
             r["snap"], r["t"] = {"found": False, "kind": "any", "message": "Looking for your new train…"}, now
             return
@@ -781,16 +781,18 @@ def tick_any(rid):
         if a["text"] not in r["seen_alerts"] and lines & set(a["routes"]):
             r["seen_alerts"].add(a["text"])
             emit(r, "MTA alert: " + ", ".join(a["routes"]), plain_alert(a["text"]), "alert")
+    later = [router.leg_path(feed["trips"], l) for l in (p or {}).get("legs", []) if l.get("trip")]
     r["snap"], r["t"] = {"found": True, "kind": "any", "train": res["train"], "options": opts[:4],
-                         "dest": r["dst"]["name"]}, now
+                         "board": res.get("board"), "later": [x for x in later if x],
+                         "dest": r["dst"]["name"], "dst": {"lat": r["dst"]["lat"], "lng": r["dst"]["lng"]}}, now
 
 
-def new_ride_any(train_id, dst, sub):
+def new_ride_any(train_id, dst, sub, board=None):
     import secrets
     rid = secrets.token_urlsafe(8)
     egress = router.egress_only(dst, S_ANY, GOOGLE_KEY)
     with RIDES_LOCK:
-        RIDES[rid] = {"kind": "any", "dst": dst, "egress": egress, "train": train_id, "sub": sub,
+        RIDES[rid] = {"kind": "any", "dst": dst, "egress": egress, "train": train_id, "sub": sub, "board": board,
                       "plan": None, "events": [], "final": set(), "ever": set(), "miss": 0,
                       "started": time.time(), "seen_alerts": {a["text"] for a in get_alerts()}}
         tick(rid)
@@ -902,7 +904,7 @@ def api_rides_create():
         if not j.get("train") or "lat" not in d:
             return jsonify({"error": "need train and dst"}), 400
         rid = new_ride_any(j["train"], {"name": d.get("name", "destination"), "lat": float(d["lat"]),
-                                        "lng": float(d["lng"])}, j.get("sub"))
+                                        "lng": float(d["lng"])}, j.get("sub"), j.get("board") or None)
     elif j.get("trip") not in TRIPS or not j.get("train"):
         return jsonify({"error": "need trip and train"}), 400
     else:
@@ -934,7 +936,7 @@ def api_rides_train(rid):
         if not my_ride(rid):
             return jsonify({"error": "no such ride"}), 404
         r = RIDES[rid]
-        r.update(train=request.get_json(force=True)["train"], plan=None, miss=0)
+        r.update(train=request.get_json(force=True)["train"], plan=None, miss=0, board=None)  # picked while on it
         r["final"].clear(); r["ever"].clear()
         tick(rid)
         return jsonify(ride_state(rid))

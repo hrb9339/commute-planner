@@ -272,8 +272,45 @@
   .xfer { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
   .conn { display:flex; justify-content:space-between; gap:8px; font-size:14px; padding:3px 0; }
   .conn > span:last-child { white-space:nowrap; }
-  .stops { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--faint); margin-top:10px; }
-  .stops .x { color:var(--ink); font-weight:600; }
+  .ride-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .ride-btns button { margin:0; }
+  .ride-btns .rec { background:var(--amber); color:#000; font-weight:700; box-shadow:none; display:inline-flex; align-items:center; gap:6px; }
+  .ride-btns .rec .bullet { box-shadow:0 0 0 1.5px rgba(0,0,0,.55); }
+  .board-on { margin-top:6px; font-size:15px; color:var(--mute); } .board-on b { color:var(--ink); }
+  /* ride timeline: the whole line, sideways, faded at the edges */
+  .tl { margin:14px -4px 0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch;
+        -webkit-mask-image:linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+                mask-image:linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+        border-radius:18px; background:rgba(255,255,255,.035); box-shadow:inset 0 0 0 1px var(--line); }
+  .tl::-webkit-scrollbar { display:none; }
+  .tl-in { display:flex; padding:12px 28px 12px; width:max-content; }
+  .tl-s { position:relative; width:78px; flex:none; text-align:center; padding-top:26px; color:var(--faint); }
+  .tl-s::before { content:""; position:absolute; top:33px; left:0; right:0; height:4px; background:rgba(255,255,255,.12); }
+  .tl-s:first-child::before { left:50%; } .tl-s:last-child::before { right:50%; }
+  .tl-s.hl::after { content:""; position:absolute; top:33px; left:0; right:0; height:4px; background:var(--c); }
+  .tl-s.hl-start::after { left:50%; } .tl-s.hl-end::after { right:50%; }
+  .tl-s .d { position:relative; z-index:1; display:block; width:12px; height:12px; margin:0 auto; border-radius:50%;
+             background:#2a2a2e; box-shadow:0 0 0 2px rgba(255,255,255,.18); }
+  .tl-s.hl .d { background:#111; box-shadow:0 0 0 3px var(--c); }
+  .tl-s.key .d { width:16px; height:16px; margin-top:-2px; background:var(--c); box-shadow:0 0 0 3px #111, 0 0 0 5px var(--c); }
+  .tl-s.now .d::after { content:""; position:absolute; inset:-7px; border-radius:50%; border:2px solid var(--good); animation:tlPing 1.6s ease-out infinite; }
+  @keyframes tlPing { from { transform:scale(.6); opacity:1; } to { transform:scale(1.5); opacity:0; } }
+  .tl-s .n { display:block; margin-top:8px; padding:0 4px; font-size:11.5px; line-height:1.2; height:2.4em; overflow:hidden; }
+  .tl-s .t { display:block; margin-top:2px; font-size:11px; font-variant-numeric:tabular-nums; }
+  .tl-s.hl .n { color:var(--ink); } .tl-s.hl .t { color:var(--mute); }
+  .tl-s.key .n { font-weight:700; color:var(--ink); }
+  .tl-s .tg { position:absolute; top:0; left:50%; transform:translateX(-50%); white-space:nowrap; font-size:10px; font-weight:700;
+              letter-spacing:.3px; text-transform:uppercase; padding:2px 7px; border-radius:99px; background:var(--card-3); color:var(--mute); }
+  .tl-s .tg.on { background:var(--c); color:var(--on-c, #fff); } .tl-s .tg.off { background:var(--good); color:#000; }
+  .tl-s .tg.now { background:rgba(48,209,88,.16); color:var(--good); }
+  .tl.rN, .tl.rQ, .tl.rR, .tl.rW { --on-c:#000; }
+  .ride-map { height:260px; margin-top:12px; border-radius:18px; overflow:hidden; background:#111;
+              box-shadow:inset 0 0 0 1px var(--line); isolation:isolate; }
+  .ride-map .leaflet-container { background:#111; }
+  .ride-map .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.35); }
+  .ride-map .leaflet-control-attribution { background:rgba(0,0,0,.55); color:#888; font-size:9px; }
+  .ride-map .leaflet-control-attribution a { color:#aaa; }
+  .ride-map .leaflet-bar a { background:#1c1c1f; color:#ddd; border-color:#2c2c30; }
   .pick-train, .sugg { display:block; width:100%; text-align:left; margin-top:6px; border-radius:14px !important; }
 
   /* station board */
@@ -442,7 +479,7 @@
       <button class="plain" id="nowBtn" hidden>Now</button>
     </div>
     <div id="hero" style="margin-top:18px"></div>
-    <button class="plain small" id="onTrainBtn">Already on a train?</button>
+    <div class="ride-btns"><button class="plain small rec" id="rideRec" hidden></button><button class="plain small" id="onTrainBtn">Already on a train?</button></div>
   </div>
 
   <div class="card" id="alertsCard">
@@ -1039,13 +1076,13 @@ function legsHTML(o) {
   return rows.join('');
 }
 // What's behind "Steps": the steps, the stay-on comparison, and "I'm on this train"
-function detailsHTML(o) {
+function detailsHTML(o, noBtn) {
   if (!o.legs || !o.legs.length) return '';
   let note = o.tight ? '<span class="warn">Tight switch: be by the doors.</span> ' : '';
   if (o.stay_door) note += `If you ${o.stay_label} instead: arrive ${fmt(o.stay_door)}.` +
     (o.jump_by ? ` Only switch at ${o.transfer_at} if the other train leaves by <b>${fmt(o.jump_by)}</b>.` : '');
   return `<div class="legs">${legsHTML(o)}</div>${note ? `<div class="note">${note}</div>` : ''}
-    ${o.train_id ? `<button class="plain small" data-train="${o.train_id}">I'm on this ${o.train_route} →</button>` : ''}`;
+    ${o.train_id && !noBtn ? `<button class="plain small" data-train="${esc(o.train_id)}" data-board="${esc(o.board_stop || '')}">I'm on this ${o.train_route} →</button>` : ''}`;
 }
 // Compact card: tap to see the steps
 function optHTML(o) {
@@ -1086,13 +1123,19 @@ function render() {
   } else {
     const inMin = mins(pick.leave_by - data.now);
     const leave = inMin <= 0 ? 'Leave now' : inMin < 60 ? `Leave in ${inMin} min` : `Leave ${fmt(pick.leave_by)}`;
-    const steps = detailsHTML(pick);
+    const steps = detailsHTML(pick, true);  // its "I'm on this" button sits by "Already on a train?"
     hero.innerHTML = `<div class="hero-grid">
         <div><div class="big ${inMin < 10 ? 'soon' : 'later'}">${leave}</div>
           <div class="sub">${inMin > 0 && inMin < 60 ? fmt(pick.leave_by) : 'from your door'}</div></div>
         <div class="right"><div class="big">${fmt(pick.door)}</div><div class="sub">arrive · ${mins(pick.door - pick.leave_by)} min</div></div></div>
       <div class="chain">${chainHTML(pick, false)}${savesTag(pick)}</div>
       ${steps ? `<details class="steps"><summary>Steps</summary>${steps}</details>` : ''}`;
+  }
+  const rec = $('#rideRec');
+  rec.hidden = !(pick && pick.train_id);
+  if (!rec.hidden) {
+    rec.innerHTML = `I'm on this ${bullet(pick.train_route)} →`;
+    rec.dataset.train = pick.train_id; rec.dataset.board = pick.board_stop || '';
   }
   if (data.walk) hero.innerHTML += `<div class="sub" style="margin-top:8px">Or walk: ~${data.walk.minutes} min.</div>`;
   // a few other live options
@@ -1234,14 +1277,14 @@ async function keepScreenOn() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ride && me) { keepScreenOn(); loadRide(); } });
 const saveRide = () => localStorage.setItem('ride', JSON.stringify(ride));
 
-async function startRide(train) {
+async function startRide(train, board) {
   unlockAudio();                      // inside the tap, so sound is allowed later
   const sub = await pushSubscription();
   if (!data || !data.dst) return;
   const r = await (await api('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'any', train, dst: data.dst, sub }) })).json();
+    body: JSON.stringify({ kind: 'any', train, board: board || null, dst: data.dst, sub }) })).json();
   if (r.error) { alert(r.error); return; }
-  ride = { id: r.id, trip, train, started: Date.now(), lastEventT: Date.now() / 1000, kind: 'any', dst: data.dst };
+  ride = { id: r.id, trip, train, board: board || null, started: Date.now(), lastEventT: Date.now() / 1000, kind: 'any', dst: data.dst };
   lastEventT = ride.lastEventT; saveRide();
   $('#picker').hidden = true; keepScreenOn(); renderRide(r); window.scrollTo(0, 0);
   clearTimeout(rideTimer); rideTimer = setTimeout(loadRide, 10000);
@@ -1249,7 +1292,7 @@ async function startRide(train) {
 async function changeTrain(train) {
   const r = await (await api(`/api/rides/${ride.id}/train`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ train }) })).json();
-  ride.train = train; saveRide(); $('#picker').hidden = true; renderRide(r);
+  ride.train = train; ride.board = null; saveRide(); $('#picker').hidden = true; renderRide(r);
 }
 async function endRide() {
   if (ride) api(`/api/rides/${ride.id}`, { method: 'DELETE' }).catch(() => {});
@@ -1265,7 +1308,7 @@ async function loadRide() {
     if (res.status === 404) {        // server restarted: re-create the ride on the same train
       const sub = await existingSub();  // still valid: the server's push key is fixed
       const r = await (await api('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'any', train: ride.train, dst: ride.dst, sub }) })).json();
+        body: JSON.stringify({ kind: 'any', train: ride.train, board: ride.board || null, dst: ride.dst, sub }) })).json();
       if (r.error) { endRide(); return; }
       ride.id = r.id; saveRide(); renderRide(r);
     } else renderRide(await res.json());
@@ -1283,6 +1326,8 @@ function pushLineHTML(r) {
     : `<span class="warn">Lock-screen alerts off.</span> You'll only get alerts while this page is open. ` +
       (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'On iPhone: Share → Add to Home Screen, open it from there, then start the ride again.' : 'Allow notifications for this site and start the ride again.');
 }
+let rideView = null;  // {tlKey, map, layer, mapKey}: kept between ride refreshes
+function dropRideView() { if (rideView && rideView.map) rideView.map.remove(); rideView = null; }
 function renderRide(r) {
   const el = $('#ride'); el.hidden = false;
   const btns = `<div class="row" style="margin-top:12px"><button class="plain" id="rideRefresh">Refresh</button>
@@ -1298,9 +1343,13 @@ function renderRide(r) {
     <div class="sub">${fmt(latest.t)}</div></div>` : '';
   const info = (r.events || []).filter(e => e.kind === 'info').slice(-1)[0];
   if (!r.found) {
+    dropRideView();
     el.innerHTML = `<b>On the train</b>${banner}<div class="warn" style="margin-top:6px">${esc(r.message || '')}</div>${btns}`;
     wireRide(); return;
   }
+  // the server follows you onto the next train after a switch: remember it, so a restart re-creates the right ride
+  if (r.train_id && ride.train !== r.train_id) { ride.train = r.train_id; ride.board = null; saveRide(); }
+  if (ride.board && !r.board) { ride.board = null; saveRide(); }
   const t = r.train, p = r.plan;
   const line = o => o.next_trip
     ? `Off at <b>${esc(o.alight_name)}</b> ${fmt(o.alight_arr)}${o.same_platform ? '' : `, walk ~${Math.round(o.walk_sec / 60)} min`}, then ${bullet(o.next_route)} ${fmt(o.next_dep)}${o.more_rides > 1 ? ` + ${o.more_rides - 1} more` : ''}`
@@ -1311,17 +1360,110 @@ function renderRide(r) {
        <div style="margin-top:4px">${line(p)}. Arrive <b>${fmt(p.door)}</b>.</div>`
     : `<div class="verdict">Stay on the ${esc(t.route)}</div>
        <div style="margin-top:4px">${line(p)}. Arrive <b>${fmt(p.door)}</b>.</div>`;
+  const board = r.board ? `<div class="board-on">Get on at <b>${esc(r.board.name)}</b> ${fmt(r.board.dep)}${
+    mins(r.board.dep - Date.now() / 1000) > 0 ? ` · in ${mins(r.board.dep - Date.now() / 1000)} min` : ''}</div>` : '';
   const others = (r.options || []).filter(o => !p || o.alight !== p.alight).slice(0, 3)
     .map(o => `<div class="conn"><span>${line(o)}</span><span>arrive ${fmt(o.door)}</span></div>`).join('');
-  const stops = t.stops.map(s => `<span class="${p && s.name === p.alight_name ? 'x' : ''}">${esc(s.name)} ${fmt(s.arr)}</span>`).join('');
-  el.innerHTML = `<div class="row" style="justify-content:space-between"><span>${bullet(t.route)} <b>On the train</b> <span class="sub">to ${esc(r.dest || '')}</span></span>
+  const top = `<div class="row" style="justify-content:space-between"><span>${bullet(t.route)} <b>On the train</b> <span class="sub">to ${esc(r.dest || '')}</span></span>
       <span class="sub" id="rideNet">updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span></div>
-    ${banner}<div style="margin-top:8px">${head}</div>
-    ${info && Date.now() / 1000 - info.t < 300 ? `<div class="sub" style="margin-top:6px">${esc(info.title)}. ${esc(info.body)}</div>` : ''}
-    ${others ? `<div class="xfer"><div class="sub">Other choices</div>${others}</div>` : ''}
-    <div class="stops">${stops}</div>
+    ${banner}<div style="margin-top:8px">${head}</div>${board}
+    ${info && Date.now() / 1000 - info.t < 300 ? `<div class="sub" style="margin-top:6px">${esc(info.title)}. ${esc(info.body)}</div>` : ''}`;
+  const rest = `${others ? `<div class="xfer"><div class="sub">Other choices</div>${others}</div>` : ''}
     <div class="sub" style="margin-top:8px">${pushLineHTML(r)}${r.push_error ? ` <span class="warn">(last push failed: ${esc(r.push_error)})</span>` : ''}</div>${btns}`;
+  // keep the timeline and map in place between updates (scroll position, map zoom)
+  if (!el.querySelector('#rideTl')) {
+    dropRideView();
+    el.innerHTML = `<div id="rideTop"></div><div class="tl" id="rideTl"></div><div class="ride-map" id="rideMap"></div><div id="rideRest"></div>`;
+  }
+  $('#rideTop').innerHTML = top; $('#rideRest').innerHTML = rest;
+  drawTimeline(r); drawRideMap(r);
   wireRide();
+}
+
+// ------------------------------------------------------------- ride timeline + map
+function routeColor(r) {
+  const i = document.createElement('i'); i.className = 'r' + lineBase(r); document.body.append(i);
+  const c = getComputedStyle(i).getPropertyValue('--c').trim(); i.remove(); return c || '#F6BC26';
+}
+// where you ride on this train: from where you get on (or where it is now) to where you get off
+function rideSpan(r) {
+  const S = r.train.stops, ids = S.map(x => x.id);
+  let a = r.board ? ids.indexOf(r.board.id) : -1;
+  if (a < 0) a = Math.max(0, S.findIndex(x => x.next) - 1);
+  let b = r.plan ? ids.indexOf(r.plan.alight) : S.length - 1;
+  if (b < a) b = S.length - 1;
+  return [a, b];
+}
+function drawTimeline(r) {
+  const S = r.train.stops, p = r.plan, [a, b] = rideSpan(r);
+  const html = S.map((x, i) => {
+    const hl = i >= a && i <= b, key = i === a || i === b;
+    let tag = '';
+    if (i === b && p) tag = p.next_trip ? `<span class="tg off">Off · ${esc(p.next_route)}</span>` : '<span class="tg off">Get off</span>';
+    else if (i === a && r.board) tag = '<span class="tg on">Get on</span>';
+    else if (x.next) tag = '<span class="tg now">Next</span>';
+    const cls = ['tl-s', hl && 'hl', hl && i === a && 'hl-start', hl && i === b && 'hl-end', key && 'key', x.next && 'now'].filter(Boolean).join(' ');
+    return `<div class="${cls}" data-i="${i}">${tag}<i class="d"></i><span class="n">${esc(x.name)}</span><span class="t">${fmt(x.arr)}</span></div>`;
+  }).join('');
+  const tl = $('#rideTl');
+  tl.className = 'tl r' + lineBase(r.train.route);
+  const key = r.train.id + '|' + a + '|' + b;
+  tl.innerHTML = `<div class="tl-in">${html}</div>`;
+  if (!rideView || rideView.tlKey !== key) {  // new train or plan: bring your part of the line into view
+    const el = tl.querySelector(`[data-i="${Math.max(0, Math.max(a, S.findIndex(x => x.next)) - 1)}"]`);
+    tl.scrollLeft = el ? el.offsetLeft - 20 : 0;
+    rideView = Object.assign(rideView || {}, { tlKey: key });
+  }
+}
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  return leafletP = leafletP || new Promise((ok, bad) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.onload = () => ok(window.L); js.onerror = () => { leafletP = null; bad(new Error('map')); }; document.head.append(js);
+  });
+}
+async function drawRideMap(r) {
+  const box = $('#rideMap');
+  let L; try { L = await loadLeaflet(); } catch (e) { box.hidden = true; return; }
+  if (!document.body.contains(box)) return;
+  box.hidden = false;
+  rideView = rideView || {};
+  if (!rideView.map || rideView.map.getContainer() !== box) {
+    rideView.map = L.map(box, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+    // OpenStreetMap's own tiles (no key), darkened in CSS (.ride-map .leaflet-tile-pane)
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(rideView.map);
+    rideView.mapKey = null;
+  }
+  const map = rideView.map;
+  if (rideView.layer) rideView.layer.remove();
+  const g = rideView.layer = L.layerGroup().addTo(map);
+  const S = r.train.stops.filter(x => x.lat != null), all = r.train.stops, [a, b] = rideSpan(r);
+  const pt = x => [x.lat, x.lng], col = routeColor(r.train.route);
+  const seg = all.slice(a, b + 1).filter(x => x.lat != null);
+  L.polyline(S.map(pt), { color: '#8e8e93', weight: 3, opacity: .35 }).addTo(g);           // the whole line
+  L.polyline(seg.map(pt), { color: col, weight: 6, opacity: .95 }).addTo(g);              // your part of it
+  const fit = seg.map(pt);
+  (r.later || []).forEach(l => {                                                          // after a switch
+    const pts = l.stops.filter(x => x.lat != null).map(pt);
+    L.polyline(pts, { color: routeColor(l.route), weight: 6, opacity: .95 }).addTo(g); fit.push(...pts);
+    pts.forEach(q => L.circleMarker(q, { radius: 3, color: '#111', weight: 1, fillColor: '#fff', fillOpacity: .9 }).addTo(g));
+  });
+  seg.forEach(x => L.circleMarker(pt(x), { radius: 3.5, color: '#111', weight: 1, fillColor: '#fff', fillOpacity: .95 }).addTo(g)
+    .bindTooltip(`${x.name} · ${fmt(x.arr)}`));
+  const big = (x, fill) => x && x.lat != null && L.circleMarker(pt(x), { radius: 7, color: '#111', weight: 3, fillColor: fill, fillOpacity: 1 })
+    .addTo(g).bindTooltip(`${x.name} · ${fmt(x.arr)}`);
+  big(all[a], col); big(all[b], '#30D158');
+  const nx = all.find(x => x.next);
+  if (nx && nx.lat != null) L.circleMarker(pt(nx), { radius: 11, color: '#30D158', weight: 2, fill: false, className: 'map-ping' }).addTo(g);
+  if (r.dst) { L.circleMarker([r.dst.lat, r.dst.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 }).addTo(g).bindTooltip(esc(r.dest || 'Destination')); fit.push([r.dst.lat, r.dst.lng]); }
+  const key = r.train.id + '|' + a + '|' + b + '|' + (r.later || []).length;
+  if (rideView.mapKey !== key && fit.length) {  // fit only when the plan changes, not on every refresh
+    map.invalidateSize(); map.fitBounds(fit, { padding: [24, 24], maxZoom: 15 }); rideView.mapKey = key;
+  }
 }
 function wireRide() {
   $('#rideRefresh').onclick = loadRide; $('#rideEnd').onclick = endRide; $('#ridePick').onclick = showPicker;
@@ -1341,8 +1483,8 @@ async function showPicker() {
   $('#pickClose').onclick = () => el.hidden = true;
 }
 $('#picker').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) (ride ? changeTrain : startRide)(b.dataset.train); });
-$('#hero').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) startRide(b.dataset.train); });
-$('#opts').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) startRide(b.dataset.train); });
+$('#opts').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) startRide(b.dataset.train, b.dataset.board); });
+$('#rideRec').onclick = e => startRide(e.currentTarget.dataset.train, e.currentTarget.dataset.board);
 $('#onTrainBtn').onclick = showPicker;
 $('#testPushBtn').onclick = async () => {  // push a sample notification in 5 s
   const msg = $('#testPushMsg'); msg.className = 'sub'; msg.textContent = 'Setting up…';

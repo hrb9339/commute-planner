@@ -392,7 +392,8 @@ def describe(legs, egress_p, egress_info, S=None):
     for i, l in enumerate(legs):
         if l["type"] == "ride":
             out_legs.append({"route": route_name(l["route"]), "from": station_label(l["from_stop"]), "dep": l["dep"],
-                             "to": station_label(l["to_stop"]), "arr": l["arr"]})
+                             "to": station_label(l["to_stop"]), "arr": l["arr"],
+                             "trip": l["trip"], "from_stop": l["from_stop"], "to_stop": l["to_stop"]})
         elif l["type"] == "transfer":
             same = parent(l["from_stop"]) == parent(l["to_stop"])
             out_legs.append({"walk": True, "sec": max(0, l["sec"] - (S.margin if S else 0)),
@@ -445,7 +446,7 @@ def plan(trips, src, dst, S, key, now=None):
                            "walk_from_end": round(egress[parent(q)]["walk"] / 60, 1),
                            "end": station_label(q),
                            "train_id": rides[0]["trip"], "train_route": route_name(rides[0]["route"]),
-                           "estimated": False}
+                           "board_stop": rides[0]["from_stop"], "estimated": False}
         t0 += S.step
     opts = [o for o in found.values() if o["leave_by"] >= now - 180]
     # keep options that aren't beaten on all of: leave later, arrive earlier, fewer trains
@@ -468,17 +469,26 @@ def plan(trips, src, dst, S, key, now=None):
 
 # --------------------------------------------------------------------------- on the train
 
-def ride_decisions(trips, train_id, dst_egress, S, now=None):
+def stop_point(s, a):
+    st = STATIONS.get(parent(s))
+    return {"id": s, "name": station_label(s), "arr": a, "lat": st[1] if st else None, "lng": st[2] if st else None}
+
+
+def ride_decisions(trips, train_id, dst_egress, S, now=None, board=None):
     """
-    You're on train `train_id`. For each upcoming stop: the best door time if you get off there
-    (and then walk out, or catch something else). Returns options sorted by door time.
+    You're on train `train_id` (or will board it at stop `board`). For each upcoming stop after
+    where you are: the best door time if you get off there (and then walk out, or catch something
+    else). Returns options sorted by door time, plus the train's stops for the timeline and map.
     """
     now = now or time.time()
     prep(trips)
     train = next((t for t in trips if t["id"] == train_id), None)
     if not train:
         return None
-    upcoming = [(s, a, d) for s, a, d in train["seq"] if d >= now - 30]
+    seq = train["seq"]
+    bi = next((i for i, x in enumerate(seq) if x[0] == board), None) if board else None
+    # Not on it yet: stops before where you get on (e.g. its terminal) aren't choices.
+    upcoming = [(s, a, d) for i, (s, a, d) in enumerate(seq) if d >= now - 30 and (bi is None or i > bi)]
     opts = []
     for s, a, d in upcoming:
         results, rpar, apar = raptor(trips, S, dst_egress, arr1={s: (a, train_id)})
@@ -496,13 +506,33 @@ def ride_decisions(trips, train_id, dst_egress, S, now=None):
                      "next_route": route_name(nxt["route"]) if nxt else None,
                      "next_dep": nxt["dep"] if nxt else None,
                      "next_board": station_label(nxt["from_stop"]) if nxt else None,
+                     "next_board_stop": nxt["from_stop"] if nxt else None,
                      "walk_sec": max(0, walk["sec"] - S.margin) if walk else 0,
                      "same_platform": walk is None,
                      "end": station_label(q), "walk_from_end": round(dst_egress[parent(q)]["walk"] / 60, 1),
                      "legs": out_legs, "more_rides": n})
     opts.sort(key=lambda o: (round(o["door"] / 30), o["alight_arr"]))
-    stops = [{"name": station_label(s), "arr": a} for s, a, d in upcoming[:14]]
-    return {"train": {"id": train_id, "route": route_name(train["route"]), "stops": stops}, "options": opts}
+    nid = next((s for s, a, d in seq if a > now), None)  # where the train is heading now
+    stops = [dict(stop_point(s, a), next=s == nid) for s, a, d in seq]
+    out = {"train": {"id": train_id, "route": route_name(train["route"]), "stops": stops}, "options": opts}
+    if bi is not None and seq[bi][2] > now - 30:
+        out["board"] = {"id": seq[bi][0], "name": station_label(seq[bi][0]), "dep": seq[bi][2] or seq[bi][1]}
+    return out
+
+
+def leg_path(trips, leg):
+    """Stops of a later ride leg (from where you board to where you get off), for the map/timeline."""
+    t = next((t for t in prep(trips) if t["id"] == leg.get("trip")), None)
+    if not t:
+        return None
+    pts, on = [], False
+    for s, a, d in t["seq"]:
+        on = on or s == leg["from_stop"]
+        if on:
+            pts.append(stop_point(s, a))
+        if s == leg["to_stop"]:
+            break
+    return {"route": leg["route"], "stops": pts} if pts else None
 
 
 def candidates_near(trips, lat, lng, now, radius_m=1500):
