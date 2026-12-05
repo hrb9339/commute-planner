@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#05060a">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <style>
   /* Liquid-glass dark theme. No web fonts or libraries: system font, CSS only. */
@@ -141,7 +141,7 @@
   .steps > summary::before { content:'▸ '; } .steps[open] > summary::before { content:'▾ '; }
   #alertsCard summary { display:flex; align-items:center; gap:10px; color:var(--ink); font-size:15px; }
   #alertsCard summary .bullet { width:20px; height:20px; font-size:12px; }
-  #onTrainBtn { margin-top:14px; }
+  #onTrainBtn, #testPushBtn { margin-top:14px; }
   #planCard > .row { flex-wrap:nowrap; }
   #planCard input[type=time] { flex:1; min-width:0; max-width:170px; padding:10px; }
   #planCard input[type=time]::-webkit-calendar-picker-indicator { display:none; }
@@ -225,6 +225,8 @@
     </div>
     <div id="hero" style="margin-top:16px"></div>
     <button class="plain small" id="onTrainBtn">Already on a train?</button>
+    <button class="plain small" id="testPushBtn">Test notification</button>
+    <div class="sub" id="testPushMsg" style="margin-top:6px"></div>
   </div>
 
   <div class="card" id="alertsCard">
@@ -720,6 +722,14 @@ async function showPicker() {
 $('#picker').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) (ride ? changeTrain : startRide)(b.dataset.train); });
 $('#opts').addEventListener('click', e => { const b = e.target.closest('[data-train]'); if (b) startRide(b.dataset.train); });
 $('#onTrainBtn').onclick = showPicker;
+$('#testPushBtn').onclick = async () => {  // push a sample notification in 5 s
+  const msg = $('#testPushMsg'); msg.textContent = 'Setting up…';
+  const sub = await pushSubscription();
+  if (!sub) { msg.textContent = 'Notifications are off or not supported. On iPhone, open the app from the home-screen icon and allow them.'; return; }
+  const r = await (await fetch('/api/push-test', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sub }) })).json();
+  msg.textContent = r.ok ? 'Sent. Lock your phone; it should arrive in ~5 s.' : (r.error || 'Failed');
+};
 
 // ------------------------------------------------------------- Next trains: station arrival boards
 const isStations = (id = trip) => id === 'stations';

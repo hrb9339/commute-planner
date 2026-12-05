@@ -51,6 +51,7 @@ Open http://localhost:5050. On your phone on the same Wi-Fi (or your phone's hot
 5. **For lock-screen alerts:**
    - **iPhone (iOS 16.4+):** in Safari, tap Share → **Add to Home Screen**, then open the app **from the home-screen icon** (alerts don't work in a Safari tab). Start a ride and tap **Allow** when asked about notifications.
    - **Android (Chrome):** start a ride and tap **Allow**. Adding it to your home screen is optional.
+   - To check notifications without riding, tap **Test notification** and lock your phone; a sample alert arrives in ~5 s.
    - The ride card says "Lock-screen alerts on" when it's working. Without notifications, the page still beeps, vibrates (Android) and shows a banner while it's open, and keeps your screen on during the ride.
 6. Optional: set `VAPID_EMAIL` to your email. Push services use it as a contact address.
 

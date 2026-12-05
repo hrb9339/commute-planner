@@ -840,7 +840,7 @@ def get_alerts():
 # --------------------------------------------------------------------------- web
 
 app = Flask(__name__, static_folder=str(BASE / "static"))
-PUBLIC_PATHS = {"/healthz", "/sw.js", "/manifest.json", "/icon-192.png", "/icon-512.png"}
+PUBLIC_PATHS = {"/healthz", "/sw.js", "/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"}
 
 
 @app.get("/healthz")
@@ -866,9 +866,24 @@ def icon(size):
     return send_from_directory(app.static_folder, f"icon-{size}.png")
 
 
+@app.get("/apple-touch-icon.png")  # iPhone home-screen icon (iOS also asks for this path on its own)
+def apple_icon():
+    return send_from_directory(app.static_folder, "apple-touch-icon.png")
+
+
 @app.get("/api/push-key")
 def api_push_key():
     return jsonify({"key": vapid().get("pub"), "error": vapid().get("err")})
+
+
+@app.post("/api/push-test")  # sends a sample notification 5 s later, so there's time to lock the phone
+def api_push_test():
+    sub = (request.get_json(force=True) or {}).get("sub")
+    if not sub or not vapid().get("v"):
+        return jsonify({"error": "push not available"}), 400
+    threading.Timer(5, send_push, ({"sub": sub}, "Test notification",
+                                   "Next stop: 36 St. Switch to the D")).start()
+    return jsonify({"ok": True})
 
 
 @app.post("/api/rides")
