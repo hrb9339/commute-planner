@@ -78,16 +78,45 @@
   .tabs button.add.on { color:#000; }
   .tabs button { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }  /* hold = tab menu, not text select */
 
-  /* hold-a-tab menu: bottom sheet */
-  #sheet { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.5); display:flex; align-items:flex-end; justify-content:center; }
-  #sheet[hidden] { display:none; }
-  .sheet-box { width:min(480px, 100%); margin:0 10px calc(10px + env(safe-area-inset-bottom)); padding:16px; border-radius:var(--r);
-               background:rgba(30,30,36,.92); -webkit-backdrop-filter:blur(30px); backdrop-filter:blur(30px);
-               border:1px solid var(--edge); display:grid; gap:10px; }
-  .sheet-box .sheet-title { font-size:13px; color:var(--mute); text-align:center; }
-  .sheet-box .row input { flex:1; min-width:0; }
-  .sheet-box button.plain { width:100%; padding:12px; }
-  .sheet-box button.danger { color:var(--bad); }
+  /* hold-a-tab menu, iOS style: tab lifts, screen blurs, glass menu springs out under it */
+  .tabs button { transition:transform .25s ease, background .2s, color .2s; }
+  .tabs button.pressing { transform:scale(.92); }
+  #ctx { position:fixed; inset:0; z-index:30; }
+  #ctx[hidden] { display:none; }
+  .ctx-dim { position:absolute; inset:0; background:rgba(0,0,0,.3); opacity:0; transition:opacity .25s;
+             -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+  #ctx.open .ctx-dim { opacity:1; }
+  .ctx-lift { position:fixed; margin:0; font:inherit; font-size:14px; font-weight:600; padding:8px 14px; border-radius:99px; border:0;
+              white-space:nowrap; background:rgba(255,255,255,.96); color:#000; box-shadow:0 12px 34px rgba(0,0,0,.55);
+              transition:transform .35s cubic-bezier(.34,1.56,.64,1), opacity .2s; }
+  #ctx.open .ctx-lift { transform:scale(1.12); }
+  .ctx-menu { position:fixed; width:250px; border-radius:14px; overflow:hidden; opacity:0; transform:scale(.3);
+              background:rgba(44,44,50,.78); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%);
+              box-shadow:0 22px 60px rgba(0,0,0,.55); transition:transform .4s cubic-bezier(.32,1.35,.6,1), opacity .2s; }
+  #ctx.open .ctx-menu { opacity:1; transform:scale(1); }
+  .ctx-menu button { display:flex; justify-content:space-between; align-items:center; gap:12px; width:100%; padding:12px 16px;
+                     font:inherit; font-size:16px; color:var(--ink); background:none; border:0; text-align:left; cursor:pointer; }
+  .ctx-menu button + button { border-top:.5px solid rgba(255,255,255,.14); }
+  .ctx-menu button:active { background:rgba(255,255,255,.12); }
+  .ctx-menu button[hidden] { display:none; }
+  .ctx-menu .danger, .ios-alert-btns .danger { color:var(--bad); }
+  .ctx-menu svg { width:19px; height:19px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  /* iOS alert (rename / delete) */
+  .ios-alert { position:fixed; left:50%; top:40%; width:270px; border-radius:14px; overflow:hidden; text-align:center;
+               opacity:0; pointer-events:none; transform:translate(-50%,-50%) scale(1.12); transition:transform .25s, opacity .2s;
+               background:rgba(44,44,50,.88); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%); }
+  #ctx.alerting .ios-alert { opacity:1; pointer-events:auto; transform:translate(-50%,-50%) scale(1); }
+  #ctx.alerting .ctx-menu, #ctx.alerting .ctx-lift { opacity:0; pointer-events:none; }
+  .ios-alert-body { padding:18px 16px 14px; display:grid; gap:4px; }
+  .ios-alert-body b { font-size:17px; }
+  .ios-alert-body .sub { font-size:13px; }
+  .ios-alert input { margin-top:10px; font:inherit; font-size:16px; padding:7px 9px; border-radius:8px; outline:none; color:var(--ink);
+                     border:.5px solid rgba(255,255,255,.22); background:rgba(0,0,0,.35); }
+  .ios-alert input[hidden] { display:none; }
+  .ios-alert-btns { display:flex; border-top:.5px solid rgba(255,255,255,.16); }
+  .ios-alert-btns button { flex:1; padding:12px; font:inherit; font-size:17px; color:#0a84ff; background:none; border:0; cursor:pointer; }
+  .ios-alert-btns button + button { border-left:.5px solid rgba(255,255,255,.16); font-weight:600; }
+  .ios-alert-btns button:active { background:rgba(255,255,255,.1); }
 
   .sub { color:var(--mute); font-size:13px; }
   #status { margin:10px 4px 0; font-size:12px; color:var(--faint); }
@@ -267,13 +296,20 @@
   </div></div>
 </main>
 
-<div id="sheet" hidden><div class="sheet-box">
-  <div class="sheet-title" id="sheetTitle"></div>
-  <div class="row"><input id="sheetName" class="wide" maxlength="30" placeholder="Tab name"><button class="plain" id="sheetSave" style="width:auto">Rename</button></div>
-  <button class="plain" id="sheetEdit">Change From / To</button>
-  <button class="plain danger" id="sheetDel">Delete tab</button>
-  <button class="plain" id="sheetCancel">Cancel</button>
-</div></div>
+<div id="ctx" hidden>
+  <div class="ctx-dim" id="ctxDim"></div>
+  <button class="ctx-lift" id="ctxLift"></button>
+  <div class="ctx-menu" id="ctxMenu">
+    <button data-act="rename"><span>Rename</span><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></button>
+    <button data-act="edit"><span>Change From / To</span><svg viewBox="0 0 24 24"><path d="M7 4v14M3 14l4 4 4-4"/><path d="M17 20V6M13 10l4-4 4 4"/></svg></button>
+    <button data-act="delete" class="danger"><span>Delete Tab</span><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+  </div>
+  <div class="ios-alert" id="ctxAlert">
+    <div class="ios-alert-body"><b id="alertTitle"></b><div class="sub" id="alertMsg"></div>
+      <input id="alertInput" maxlength="30" autocomplete="off"></div>
+    <div class="ios-alert-btns"><button id="alertCancel">Cancel</button><button id="alertOk">Save</button></div>
+  </div>
+</div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -307,71 +343,96 @@ let editingBm = false;   // true while changing a saved tab's From / To
 async function initTabs() {
   configTrips = await (await fetch('/api/trips')).json();
   drawTabs();
-  let holdTimer = null, held = false, start = null;
+  let holdTimer = null, pressTimer = null, held = false, start = null, pressed = null;
+  const release = () => { clearTimeout(holdTimer); clearTimeout(pressTimer); if (pressed) pressed.classList.remove('pressing'); pressed = null; };
   $('#tabs').onclick = e => {
     if (held) { held = false; return; }      // the hold already opened the menu
     const id = e.target.dataset.id; if (id) selectTab(id);
   };
-  // touch and hold (or right-click) a tab -> menu
+  // touch and hold (or right-click) a tab -> menu. The tab shrinks while held, like iOS.
   $('#tabs').addEventListener('pointerdown', e => {
     const id = e.target.dataset.id; if (!id || id === 'any') return;
-    held = false; start = [e.clientX, e.clientY];
-    holdTimer = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(15); openSheet(id); }, 500);
+    held = false; start = [e.clientX, e.clientY]; pressed = e.target;
+    pressTimer = setTimeout(() => { if (pressed) pressed.classList.add('pressing'); }, 150);
+    holdTimer = setTimeout(() => {
+      held = true; const btn = pressed; release();
+      if (navigator.vibrate) navigator.vibrate(12);
+      openMenu(id, btn);
+    }, 500);
   });
   $('#tabs').addEventListener('pointermove', e => {
-    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) clearTimeout(holdTimer);  // scrolling, not holding
+    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) release();  // scrolling, not holding
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#tabs').addEventListener(t, () => clearTimeout(holdTimer)));
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#tabs').addEventListener(t, release));
   $('#tabs').addEventListener('contextmenu', e => {
     const id = e.target.dataset.id; e.preventDefault();
-    if (id && id !== 'any' && !held) openSheet(id);
+    if (id && id !== 'any' && !held) openMenu(id, e.target);
   });
 }
 
-// ---- hold-a-tab menu: rename any tab; saved tabs can also change From/To or be deleted
-let sheetId = null;
+// ---- hold-a-tab menu (iOS style): rename any tab; saved tabs can also change From/To or be deleted
+let ctxId = null, alertOk = null;
 function currentName(id) {
   const bm = bookmarks().find(b => 'bm:' + b.id === id);
   if (bm) return bm.name;
   const t = configTrips.find(t => t.id === id);
   return tabName(id, t ? t.name : 'Next trains');
 }
-function openSheet(id) {
-  sheetId = id;
-  const isBm = id.startsWith('bm:');
-  $('#sheetTitle').textContent = currentName(id);
-  $('#sheetName').value = currentName(id);
-  $('#sheetEdit').hidden = $('#sheetDel').hidden = !isBm;
-  $('#sheetDel').textContent = 'Delete tab'; delete $('#sheetDel').dataset.armed;
-  $('#sheet').hidden = false;
+function openMenu(id, btn) {
+  ctxId = id;
+  const isBm = id.startsWith('bm:'), r = btn.getBoundingClientRect();
+  // a copy of the tab "lifts" exactly where the tab is
+  const lift = $('#ctxLift'); lift.textContent = btn.textContent;
+  Object.assign(lift.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  $('#ctxMenu [data-act=edit]').hidden = $('#ctxMenu [data-act=delete]').hidden = !isBm;
+  // menu just under the tab, kept on screen, growing out of the tab
+  const m = $('#ctxMenu'), left = Math.min(Math.max(12, r.left), innerWidth - 262);
+  m.style.left = left + 'px'; m.style.top = (r.bottom + 14) + 'px';
+  m.style.transformOrigin = `${Math.max(20, Math.min(230, r.left + r.width / 2 - left))}px 0`;
+  const c = $('#ctx'); c.className = ''; c.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => c.classList.add('open')));
 }
-const closeSheet = () => { $('#sheet').hidden = true; sheetId = null; };
-$('#sheetCancel').onclick = closeSheet;
-$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };  // tap outside
-$('#sheetSave').onclick = () => {
-  const name = $('#sheetName').value.trim().slice(0, 30);
-  if (!name) return;
-  if (sheetId.startsWith('bm:')) {
-    const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === sheetId); if (x) x.name = name; setBookmarks(b);
-  } else {
-    const n = tabNames(); n[sheetId] = name; localStorage.setItem('tabNames', JSON.stringify(n));
+function closeMenu() {
+  const c = $('#ctx'); $('#alertInput').blur();
+  c.classList.remove('open', 'alerting');
+  setTimeout(() => { c.hidden = true; c.className = ''; }, 260);
+  ctxId = null;
+}
+function iosAlert({ title, msg = '', input = null, ok, danger = false, onOk }) {
+  $('#alertTitle').textContent = title; $('#alertMsg').textContent = msg; $('#alertMsg').hidden = !msg;
+  const inp = $('#alertInput'); inp.hidden = input == null; if (input != null) inp.value = input;
+  $('#alertOk').textContent = ok; $('#alertOk').classList.toggle('danger', danger);
+  alertOk = onOk; $('#ctx').classList.add('alerting');
+  if (input != null) setTimeout(() => { inp.focus(); inp.select(); }, 50);
+}
+$('#ctxDim').onclick = closeMenu;
+$('#ctxLift').onclick = closeMenu;
+$('#alertCancel').onclick = closeMenu;
+$('#alertOk').onclick = () => { const f = alertOk, id = ctxId, v = $('#alertInput').value; closeMenu(); if (f) f(id, v); };
+$('#alertInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#alertOk').click(); });
+$('#ctxMenu').onclick = e => {
+  const act = e.target.closest('button')?.dataset.act, id = ctxId;
+  if (!act) return;
+  if (act === 'rename') iosAlert({ title: 'Rename Tab', input: currentName(id), ok: 'Save', onOk: renameTab });
+  if (act === 'delete') iosAlert({ title: `Delete "${currentName(id)}"?`, msg: 'This removes the saved tab.', ok: 'Delete', danger: true,
+    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab('any'); else drawTabs(); } });
+  if (act === 'edit') {
+    closeMenu();
+    if (trip !== id) selectTab(id);
+    editingBm = true; showAnyCard();
+    $('#anyCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
-  closeSheet(); drawTabs();
 };
-$('#sheetName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#sheetSave').click(); });
-$('#sheetEdit').onclick = () => {
-  const id = sheetId; closeSheet();
-  if (trip !== id) selectTab(id);
-  editingBm = true; showAnyCard();
-  $('#anyCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
-};
-$('#sheetDel').onclick = () => {
-  const btn = $('#sheetDel');
-  if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = 'Tap again to delete'; return; }
-  const id = sheetId; closeSheet();
-  setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id));
-  if (trip === id) selectTab('any'); else drawTabs();
-};
+function renameTab(id, v) {
+  const name = v.trim().slice(0, 30);
+  if (!name) return;
+  if (id.startsWith('bm:')) {
+    const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === id); if (x) x.name = name; setBookmarks(b);
+  } else {
+    const n = tabNames(); n[id] = name; localStorage.setItem('tabNames', JSON.stringify(n));
+  }
+  drawTabs();
+}
 
 function drawTabs() {
   const ids = [...configTrips.map(t => t.id), 'stations', ...bookmarks().map(b => 'bm:' + b.id), 'any'];
