@@ -136,7 +136,7 @@
   .btn:active, button.plain:active, .chip:active { transform:scale(.97); }
   .btn.primary { background:var(--amber); color:#000; border-color:transparent; font-weight:600; }
   .btn.primary:disabled { opacity:.6; }
-  .btn.danger { color:var(--bad); }
+  .btn.danger, button.plain.danger { color:var(--bad); }
   .btn.wide { width:100%; padding:13px; font-size:16px; }
   .btn.here { display:inline-flex; align-items:center; gap:7px; margin-top:10px; }
   .btn.here svg { width:15px; height:15px; fill:var(--amber); }
@@ -269,6 +269,7 @@
   .or { display:flex; align-items:center; gap:12px; margin:18px 0; color:var(--faint); font-size:12px; }
   .or::before, .or::after { content:""; flex:1; height:1px; background:var(--line-2); }
   #gBtn { display:flex; justify-content:center; min-height:44px; }
+  #gBtn iframe { color-scheme:light; }  /* match Google's light frame, or Chrome paints a white box behind it */
   .fine { margin-top:22px; font-size:12px; color:var(--faint); }
 
   /* settings: slides up over the app */
@@ -309,7 +310,7 @@
     </form>
     <div class="or" id="orLine">or</div>
     <div id="gBtn"></div>
-    <div class="fine">You stay signed in on this device until you sign out.</div>
+    <div class="fine">You stay signed in on this device until you sign out. · <a href="/privacy" style="color:inherit">Privacy</a></div>
   </div>
 </section>
 
@@ -410,6 +411,8 @@
 
       <button class="btn danger wide" id="signOut">Sign out</button>
       <div class="sub center" id="setFoot" style="margin-top:12px"></div>
+      <div class="center" style="margin-top:22px"><button class="plain small danger" id="delAcct">Delete account</button>
+        <div class="err" id="delMsg"></div><div class="sub"><a href="/privacy" style="color:inherit">Privacy</a></div></div>
     </div>
   </div>
 </div>
@@ -588,6 +591,17 @@ $('#pwSave').onclick = async () => {
   $('#pwSave').textContent = 'Change password';
   msg.className = 'sub ok'; msg.textContent = 'Password saved. Other devices were signed out.';
 };
+$('#delAcct').onclick = () => confirmAlert({
+  title: 'Delete your account?',
+  msg: me.has_password ? 'This removes your account, home and saved tabs for good. Enter your password to confirm.'
+                       : `This removes your account, home and saved tabs for good. Type ${me.email} to confirm.`,
+  input: '', secret: me.has_password, placeholder: me.has_password ? 'Password' : 'Your email', ok: 'Delete', danger: true,
+  onOk: async (_, v) => {
+    const r = await send('/api/me/delete', { password: v });
+    if (!r.ok) { $('#delMsg').textContent = r.error || "Couldn't delete it."; return; }
+    try { if (ride) await endRide(); } catch (e) {}
+    localStorage.clear(); location.replace('/');
+  } });
 $('#signOut').onclick = () => confirmAlert({ title: 'Sign out?', msg: 'You\'ll need to sign in again on this device.', ok: 'Sign out', danger: true,
   onOk: async () => {
     try { if (ride) await endRide(); await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
@@ -702,9 +716,10 @@ function closeMenu(fast) {
   if (fast) { c.hidden = true; c.className = ''; } else setTimeout(() => { c.hidden = true; c.className = ''; }, 260);
   ctxId = null;
 }
-function iosAlert({ title, msg = '', input = null, ok, danger = false, onOk }) {
+function iosAlert({ title, msg = '', input = null, secret = false, placeholder = '', ok, danger = false, onOk }) {
   $('#alertTitle').textContent = title; $('#alertMsg').textContent = msg; $('#alertMsg').hidden = !msg;
   const inp = $('#alertInput'); inp.hidden = input == null; if (input != null) inp.value = input;
+  inp.type = secret ? 'password' : 'text'; inp.maxLength = secret ? 254 : 30; inp.placeholder = placeholder;
   $('#alertOk').textContent = ok; $('#alertOk').classList.toggle('danger', danger);
   alertOk = onOk; $('#ctx').classList.add('alerting');
   if (input != null) { inp.focus(); inp.select(); }  // in the tap itself, so iOS opens the keyboard

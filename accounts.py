@@ -14,7 +14,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from flask import Blueprint, jsonify, redirect, request, session
-from sqlalchemy import Column, Float, Integer, MetaData, String, Table, Text, create_engine, insert, select, update
+from sqlalchemy import Column, Float, Integer, MetaData, String, Table, Text, create_engine, delete, insert, select, update
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import router
@@ -364,3 +364,24 @@ def change_password():
     save_user(u["id"], pw_hash=generate_password_hash(j["new"]), sv=sv)
     session["sv"] = sv
     return jsonify({"ok": True, "user": public(get_user(u["id"], fresh=True))})
+
+
+@bp.post("/api/me/delete")
+def delete_account():
+    """Delete your account for good. Needs your password, or your email typed out for Google-only accounts."""
+    u, err = need_user()
+    if err:
+        return err
+    j = body()
+    if limited(("del", u["id"]), 10, 600):
+        return too_many()
+    if u["pw_hash"]:
+        if not check_password_hash(u["pw_hash"], str(j.get("password", ""))):
+            return jsonify({"error": "That password isn't right."}), 400
+    elif str(j.get("password", "")).strip().lower() != u["email"]:
+        return jsonify({"error": "Type your email exactly to confirm."}), 400
+    with engine.begin() as cx:
+        cx.execute(delete(users).where(users.c.id == u["id"]))
+    _user_cache.pop(u["id"], None)
+    session.clear()
+    return jsonify({"ok": True})

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<title>Commute · Privacy</title>
+<style>
+  body { margin:0; background:#050505; color:#f2f2f4; font:16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:680px; margin:0 auto; padding:calc(32px + env(safe-area-inset-top)) 22px 60px; }
+  h1 { font-size:30px; margin:0 0 4px; } h2 { font-size:18px; margin:28px 0 6px; color:#F6BC26; }
+  p, li { color:#c9c9cf; } .sub { color:#8a8a92; font-size:14px; } a { color:#F6BC26; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy</h1>
+  <div class="sub">Commute, a live NYC subway planner · Last updated December 5, 2026</div>
+
+  <h2>What we store</h2>
+  <ul>
+    <li>Your email address and name.</li>
+    <li>Your password, only as a one-way hash (never the password itself). If you sign in with Google, we store your Google account ID instead and receive your email and name from Google. We don't get access to anything else in your Google account.</li>
+    <li>The home you set, and your saved trips and tab settings.</li>
+  </ul>
+
+  <h2>Your location</h2>
+  <p>When you use "My location", "Near me" or "Use my current location", your phone shares its location with the app to plan routes and find nearby stations. It's used for that request only and isn't stored, except your home when you choose to save it.</p>
+
+  <h2>Who else sees data</h2>
+  <ul>
+    <li><b>Google Maps:</b> addresses and coordinates are sent to Google to find places and walking times.</li>
+    <li><b>MTA:</b> the app reads public train data. Nothing about you is sent.</li>
+    <li><b>Hosting:</b> the app runs on Render, and accounts are stored in a Neon Postgres database, both in the US.</li>
+    <li><b>Notifications:</b> if you turn on ride alerts, your browser's push address is kept only while a ride is being watched.</li>
+  </ul>
+  <p>We don't sell your data, show ads or use tracking cookies. The only cookie keeps you signed in.</p>
+
+  <h2>Deleting your data</h2>
+  <p>In the app, tap your avatar, then <b>Delete account</b> at the bottom of Settings. Your account, home and saved tabs are removed right away.</p>
+
+  <p class="sub" style="margin-top:36px"><a href="/">← Back to Commute</a></p>
+</main>
+</body>
+</html>

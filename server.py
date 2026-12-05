@@ -845,7 +845,7 @@ accounts.init(app)
 # open without signing in: the page itself (it shows the sign-in screen), PWA files, and the sign-in API
 PUBLIC_PATHS = {"/", "/healthz", "/sw.js", "/manifest.json", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png",
                 "/api/auth/config", "/api/auth/signup", "/api/auth/login", "/api/auth/google", "/api/auth/google/redirect",
-                "/api/auth/logout"}
+                "/api/auth/logout", "/privacy"}
 
 
 @app.get("/healthz")
@@ -977,6 +977,11 @@ def api_ride_candidates():
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/privacy")  # linked from the Google sign-in consent screen
+def privacy():
+    return send_from_directory(app.static_folder, "privacy.html")
 
 
 @app.get("/api/trips")

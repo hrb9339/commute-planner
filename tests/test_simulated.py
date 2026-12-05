@@ -236,6 +236,14 @@ check(c3.get(f"/api/rides/{rid}").status_code == 401 and c.get(f"/api/rides/{rid
       "Rides are private to the user who started them")
 c2.post("/api/auth/logout")
 check(c2.get("/api/me").status_code == 401, "Sign out")
+c4 = server.app.test_client()
+c4.post("/api/auth/signup", json={"email": "gone@example.com", "password": "delete me 123"})
+check(c4.post("/api/me/delete", json={"password": "nope nope"}).status_code == 400 and c4.get("/api/me").status_code == 200,
+      "Delete account needs the right password")
+r = c4.post("/api/me/delete", json={"password": "delete me 123"})
+check(r.status_code == 200 and c4.get("/api/me").status_code == 401
+      and c4.post("/api/auth/login", json={"email": "gone@example.com", "password": "delete me 123"}).status_code == 401,
+      "Delete account removes it and signs out")
 
 print("\nAll passed." if not FAILED else f"\n{FAILED} failed.")
 sys.exit(1 if FAILED else 0)
