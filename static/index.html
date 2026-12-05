@@ -76,6 +76,18 @@
   .tabs button.on { color:#000; background:rgba(255,255,255,.92); box-shadow:0 2px 10px rgba(0,0,0,.3); }
   .tabs button.add { color:var(--ink); }
   .tabs button.add.on { color:#000; }
+  .tabs button { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }  /* hold = tab menu, not text select */
+
+  /* hold-a-tab menu: bottom sheet */
+  #sheet { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.5); display:flex; align-items:flex-end; justify-content:center; }
+  #sheet[hidden] { display:none; }
+  .sheet-box { width:min(480px, 100%); margin:0 10px calc(10px + env(safe-area-inset-bottom)); padding:16px; border-radius:var(--r);
+               background:rgba(30,30,36,.92); -webkit-backdrop-filter:blur(30px); backdrop-filter:blur(30px);
+               border:1px solid var(--edge); display:grid; gap:10px; }
+  .sheet-box .sheet-title { font-size:13px; color:var(--mute); text-align:center; }
+  .sheet-box .row input { flex:1; min-width:0; }
+  .sheet-box button.plain { width:100%; padding:12px; }
+  .sheet-box button.danger { color:var(--bad); }
 
   .sub { color:var(--mute); font-size:13px; }
   #status { margin:10px 4px 0; font-size:12px; color:var(--faint); }
@@ -134,6 +146,7 @@
   .opt-top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
   .opt-times { font-size:19px; font-weight:700; letter-spacing:-.3px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .opt-times .to { color:var(--faint); font-weight:400; margin:0 6px; }
+  .opt-times .lbl { color:#ffd60a; font-size:13px; font-weight:600; letter-spacing:0; margin-right:6px; }
   .opt-dur { color:var(--mute); font-size:13px; white-space:nowrap; }
   .opt .chain { margin-top:6px; font-size:14px; }
   details.opt > summary { list-style:none; color:inherit; font-size:inherit; }
@@ -212,8 +225,9 @@
     <div class="row"><input id="anyFrom" class="wide" placeholder="From: address, place, or My location"></div>
     <div class="row" style="margin-top:6px"><input id="anyTo" class="wide" placeholder="To: address or place"><button class="plain" id="swapBtn" title="Swap">⇅</button></div>
     <div class="row" style="margin-top:8px"><button class="plain" id="anyGo"><b>Find routes</b></button>
-      <button class="plain" id="saveBm">Save as tab</button><button class="plain" id="delBm" hidden>Remove this tab</button></div>
+      <button class="plain" id="saveBm">Save as tab</button><button class="plain" id="cancelEdit" hidden>Cancel</button></div>
     <div class="sub" id="anyMsg" style="margin-top:6px"></div>
+    <div class="sub" id="tabTip" style="margin-top:6px">Tip: hold any tab to rename it. Saved tabs can also be edited or deleted.</div>
   </div>
 
   <div class="card" id="planCard">
@@ -253,6 +267,14 @@
   </div></div>
 </main>
 
+<div id="sheet" hidden><div class="sheet-box">
+  <div class="sheet-title" id="sheetTitle"></div>
+  <div class="row"><input id="sheetName" class="wide" maxlength="30" placeholder="Tab name"><button class="plain" id="sheetSave" style="width:auto">Rename</button></div>
+  <button class="plain" id="sheetEdit">Change From / To</button>
+  <button class="plain danger" id="sheetDel">Delete tab</button>
+  <button class="plain" id="sheetCancel">Cancel</button>
+</div></div>
+
 <script>
 const $ = s => document.querySelector(s);
 const fmt = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -277,16 +299,85 @@ const setBookmarks = b => localStorage.setItem('bookmarks', JSON.stringify(b));
 const isAny = (id = trip) => id === 'any' || id.startsWith('bm:');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// your own names for the built-in tabs: {tabId: name}
+const tabNames = () => JSON.parse(localStorage.getItem('tabNames') || '{}');
+const tabName = (id, dflt) => tabNames()[id] || dflt;
+let editingBm = false;   // true while changing a saved tab's From / To
+
 async function initTabs() {
   configTrips = await (await fetch('/api/trips')).json();
   drawTabs();
-  $('#tabs').onclick = e => { const id = e.target.dataset.id; if (id) selectTab(id); };
+  let holdTimer = null, held = false, start = null;
+  $('#tabs').onclick = e => {
+    if (held) { held = false; return; }      // the hold already opened the menu
+    const id = e.target.dataset.id; if (id) selectTab(id);
+  };
+  // touch and hold (or right-click) a tab -> menu
+  $('#tabs').addEventListener('pointerdown', e => {
+    const id = e.target.dataset.id; if (!id || id === 'any') return;
+    held = false; start = [e.clientX, e.clientY];
+    holdTimer = setTimeout(() => { held = true; if (navigator.vibrate) navigator.vibrate(15); openSheet(id); }, 500);
+  });
+  $('#tabs').addEventListener('pointermove', e => {
+    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 10) clearTimeout(holdTimer);  // scrolling, not holding
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#tabs').addEventListener(t, () => clearTimeout(holdTimer)));
+  $('#tabs').addEventListener('contextmenu', e => {
+    const id = e.target.dataset.id; e.preventDefault();
+    if (id && id !== 'any' && !held) openSheet(id);
+  });
 }
+
+// ---- hold-a-tab menu: rename any tab; saved tabs can also change From/To or be deleted
+let sheetId = null;
+function currentName(id) {
+  const bm = bookmarks().find(b => 'bm:' + b.id === id);
+  if (bm) return bm.name;
+  const t = configTrips.find(t => t.id === id);
+  return tabName(id, t ? t.name : 'Next trains');
+}
+function openSheet(id) {
+  sheetId = id;
+  const isBm = id.startsWith('bm:');
+  $('#sheetTitle').textContent = currentName(id);
+  $('#sheetName').value = currentName(id);
+  $('#sheetEdit').hidden = $('#sheetDel').hidden = !isBm;
+  $('#sheetDel').textContent = 'Delete tab'; delete $('#sheetDel').dataset.armed;
+  $('#sheet').hidden = false;
+}
+const closeSheet = () => { $('#sheet').hidden = true; sheetId = null; };
+$('#sheetCancel').onclick = closeSheet;
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };  // tap outside
+$('#sheetSave').onclick = () => {
+  const name = $('#sheetName').value.trim().slice(0, 30);
+  if (!name) return;
+  if (sheetId.startsWith('bm:')) {
+    const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === sheetId); if (x) x.name = name; setBookmarks(b);
+  } else {
+    const n = tabNames(); n[sheetId] = name; localStorage.setItem('tabNames', JSON.stringify(n));
+  }
+  closeSheet(); drawTabs();
+};
+$('#sheetName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#sheetSave').click(); });
+$('#sheetEdit').onclick = () => {
+  const id = sheetId; closeSheet();
+  if (trip !== id) selectTab(id);
+  editingBm = true; showAnyCard();
+  $('#anyCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('#sheetDel').onclick = () => {
+  const btn = $('#sheetDel');
+  if (!btn.dataset.armed) { btn.dataset.armed = '1'; btn.textContent = 'Tap again to delete'; return; }
+  const id = sheetId; closeSheet();
+  setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id));
+  if (trip === id) selectTab('any'); else drawTabs();
+};
+
 function drawTabs() {
   const ids = [...configTrips.map(t => t.id), 'stations', ...bookmarks().map(b => 'bm:' + b.id), 'any'];
   if (!ids.includes(trip)) trip = configTrips[0].id;
-  $('#tabs').innerHTML = configTrips.map(t => `<button data-id="${t.id}">${esc(t.name)}</button>`).join('') +
-    `<button data-id="stations">Next trains</button>` +
+  $('#tabs').innerHTML = configTrips.map(t => `<button data-id="${t.id}">${esc(tabName(t.id, t.name))}</button>`).join('') +
+    `<button data-id="stations">${esc(tabName('stations', 'Next trains'))}</button>` +
     bookmarks().map(b => `<button data-id="bm:${b.id}">${esc(b.name)}</button>`).join('') +
     `<button class="add" data-id="any">Anywhere +</button>`;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.id === trip));
@@ -294,18 +385,24 @@ function drawTabs() {
   if (on) $('#tabs').scrollLeft = on.offsetLeft - ($('#tabs').clientWidth - on.offsetWidth) / 2;
 }
 function selectTab(id) {
+  if (id !== trip) editingBm = false;
   trip = id; localStorage.setItem('trip', id); data = null; drawTabs(); showAnyCard(); showPanels(); load();
 }
 function showAnyCard() {
-  const on = isAny();
-  $('#anyCard').hidden = !on;
-  if (!on) return;
   const bm = bookmarks().find(b => 'bm:' + b.id === trip);
+  if (!bm) editingBm = false;
+  // saved tabs already know From/To: only show the box while editing them
+  const on = trip === 'any' || (bm && editingBm);
+  $('#anyCard').hidden = !on;
+  if (!isAny()) return;
+  // fill the boxes even when hidden: load() reads From/To from them
   $('#anyFrom').value = bm ? bm.from : (localStorage.getItem('any:from') ?? 'My location');
   $('#anyTo').value = bm ? bm.to : (localStorage.getItem('any:to') || '');
-  $('#delBm').hidden = !bm; $('#saveBm').hidden = !!bm;
+  $('#saveBm').hidden = !!bm; $('#cancelEdit').hidden = !bm; $('#tabTip').hidden = !!bm;
+  $('#anyGo').innerHTML = bm ? '<b>Save</b>' : '<b>Find routes</b>';
   $('#anyMsg').textContent = '';
 }
+$('#cancelEdit').onclick = () => { editingBm = false; showAnyCard(); };
 let lastPos = null;
 function myLocation() {
   return new Promise((ok, fail) => {
@@ -323,7 +420,11 @@ async function resolvePlace(text) {
 $('#swapBtn').onclick = () => { const a = $('#anyFrom').value; $('#anyFrom').value = $('#anyTo').value; $('#anyTo').value = a; };
 $('#anyGo').onclick = () => {
   if (trip === 'any') { localStorage.setItem('any:from', $('#anyFrom').value); localStorage.setItem('any:to', $('#anyTo').value); }
-  else { const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === trip); if (x) { x.from = $('#anyFrom').value; x.to = $('#anyTo').value; setBookmarks(b); } }
+  else {
+    const b = bookmarks(); const x = b.find(b => 'bm:' + b.id === trip);
+    if (x) { x.from = $('#anyFrom').value; x.to = $('#anyTo').value; setBookmarks(b); }
+    editingBm = false; showAnyCard();
+  }
   data = null; load();
 };
 ['#anyFrom', '#anyTo'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') $('#anyGo').click(); }));
@@ -334,10 +435,6 @@ $('#saveBm').onclick = () => {
   if (!name) return;
   const b = bookmarks(); const id = Date.now().toString(36);
   b.push({ id, name: name.slice(0, 30), from, to }); setBookmarks(b); selectTab('bm:' + id);
-};
-$('#delBm').onclick = () => {
-  if (!confirm('Remove this tab?')) return;
-  setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== trip)); selectTab('any');
 };
 
 function syncControls() {
@@ -408,7 +505,7 @@ function detailsHTML(o) {
 function optHTML(o) {
   const hurry = o.leave_by < data.now;
   return `<details class="opt"><summary>
-      <div class="opt-top"><div class="opt-times">${hurry ? '<span class="warn">Now</span>' : fmt(o.leave_by)}<span class="to">→</span>${fmt(o.door)}</div>
+      <div class="opt-top"><div class="opt-times">${hurry ? '<span class="lbl">Leave</span><span class="warn">now</span>' : `<span class="lbl">Leave by</span>${fmt(o.leave_by)}`}<span class="to">→</span>${fmt(o.door)}</div>
         <div class="opt-dur">${mins(o.door - o.leave_by)} min</div></div>
       <div class="chain">${chainHTML(o, true)}${savesTag(o)}</div></summary>${detailsHTML(o)}</details>`;
 }
@@ -479,15 +576,20 @@ function renderStatus() {
     `<br>Time a transfer yourself once and put it in <code>walk_min</code> for that transfer.<br>Edit <code>config.json</code> for platform/exit times, buffer, stations, or new trips.`;
 }
 
+// route errors: in the From/To box, or the status line when that box is hidden (saved tabs)
+function anyErr(msg) {
+  $('#anyMsg').textContent = msg;
+  if ($('#anyCard').hidden) $('#status').innerHTML = `<span class="warn">${esc(msg)}</span>`;
+}
 async function loadAny() {
   const f = $('#anyFrom').value.trim(), t = $('#anyTo').value.trim();
   if (!f || !t) { $('#hero').innerHTML = '<div class="mute">Enter where you\'re going above.</div>'; $('#opts').innerHTML = ''; $('#status').textContent = ''; return null; }
   $('#anyMsg').textContent = 'Finding routes…';
   let from, to;
-  try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) { $('#anyMsg').textContent = e.message; return null; }
+  try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) { anyErr(e.message); return null; }
   const res = await fetch(`/api/any/plan?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
   const d = await res.json();
-  if (!res.ok || d.error) { $('#anyMsg').textContent = d.error || 'Something went wrong.'; return null; }
+  if (!res.ok || d.error) { anyErr(d.error || 'Something went wrong.'); return null; }
   $('#anyMsg').textContent = '';
   d.any = true; d.trip = { id: trip, default_mode: 'depart', default_time: '' };
   return d;
