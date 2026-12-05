@@ -159,6 +159,12 @@
   .rJ,.rZ { --c:#8E5C33; } .rL { --c:#7C858C; } .rS { --c:#7C858C; } .rSIR { --c:#08179C; }
   .rN,.rQ,.rR,.rW { --c:#F6BC26; --t:#000; }
   .bullets { display:inline-flex; gap:4px; flex-wrap:wrap; }
+  .line-picks { gap:6px; }
+  .line-pick { padding:2px; border:0; background:none; border-radius:50%; cursor:pointer; transition:opacity .2s, transform .2s; }
+  .line-pick .bullet { width:28px; height:28px; font-size:16px; }
+  .line-pick:active { transform:scale(.9); }
+  .line-pick.on { box-shadow:0 0 0 2px #fff; }
+  .line-pick.off { opacity:.25; }
 
   /* leave at / arrive by toggle */
   .seg { display:inline-flex; padding:3px; border-radius:99px; background:var(--glass); border:1px solid var(--edge);
@@ -325,9 +331,10 @@ const $ = s => document.querySelector(s);
 const fmt = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const mins = s => Math.round(s / 60);
 // MTA route symbol: number/letter in the line's color; express runs (6X, 7X, FX) get a diamond
+const lineBase = r => { r = String(r || ''); return /^[0-9A-Z]X$/.test(r) ? r[0] : r === 'SI' ? 'SIR' : ['GS', 'FS', 'H'].includes(r) ? 'S' : r; };
 const bullet = r => {
   r = String(r || '');
-  const x = /^[0-9A-Z]X$/.test(r), base = x ? r[0] : (r === 'SI' ? 'SIR' : ['GS', 'FS', 'H'].includes(r) ? 'S' : r);
+  const x = /^[0-9A-Z]X$/.test(r), base = lineBase(r);
   return `<span class="bullet r${base}${x ? ' x' : ''}${base === 'SIR' ? ' sir' : ''}" aria-label="${base} train"><i>${base}</i></span>`;
 };
 let trip = localStorage.getItem('trip') || autoTrip();
@@ -1044,19 +1051,29 @@ async function loadBoard() {
   } catch (e) { $('#status').innerHTML = '<span class="warn">No connection. Retrying…</span>'; }
   st.timer = setTimeout(loadBoard, 20000);
 }
+$('#stBoard').addEventListener('click', e => {
+  const b = e.target.closest('.line-pick'); if (!b || !st.board) return;
+  st.line = st.line === b.dataset.line ? null : b.dataset.line; st.lineFor = st.board.station.id;
+  renderBoard(st.board);
+});
 function renderBoard(d) {
   const s = d.station, now = Date.now() / 1000;
   const here = st.mode === 'near' && st.pos ? `Nearest to you · ${distText(meters(st.pos, s))} away` : 'Pinned station';
-  const dirs = d.dirs.map(g => `<div class="board-dir"><h3>${esc(g.label)}</h3><div class="hint">${g.hint}</div>
+  if (st.line && st.lineFor !== s.id) st.line = null;  // a new station shows every line again
+  const lines = s.line_list || s.lines.split(''), pickd = st.line;
+  const dirs = d.dirs.map(g => ({ ...g, trains: pickd ? g.trains.filter(t => lineBase(t.route) === pickd) : g.trains }))
+    .map(g => `<div class="board-dir"><h3>${esc(g.label)}</h3><div class="hint">${g.hint}</div>
       ${g.trains.length ? g.trains.map(t => {
         const m = Math.max(0, Math.round((t.arr - now) / 60));
         return `<div class="arr">${bullet(t.route)}<div>to <b>${esc(t.to)}</b>${t.platform ? `<div class="sub">${esc(t.platform)}</div>` : ''}</div>
           <div class="when ${m === 0 ? 'due' : ''}">${m === 0 ? 'Due' : m + ' min'}<small>${fmt(t.arr)}</small></div></div>`; }).join('')
-        : '<div class="sub" style="padding:8px 0">No trains in the next hour.</div>'}</div>`).join('');
+        : `<div class="sub" style="padding:8px 0">No ${pickd ? pickd + ' ' : ''}trains in the next hour.</div>`}</div>`).join('');
   $('#stBoard').innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start">
       <div><div style="font-size:22px;font-weight:800">${esc(s.name)}</div>
         ${s.also.length ? `<div class="sub">also ${esc(s.also.join(', '))}</div>` : ''}
-        <div class="bullets" style="margin-top:6px">${(s.line_list || s.lines.split('')).map(bullet).join('')}</div></div>
+        <div class="bullets line-picks" style="margin-top:6px">${lines.map(l => `<button class="line-pick${pickd ? (lineBase(l) === pickd ? ' on' : ' off') : ''}"
+          data-line="${esc(lineBase(l))}" aria-label="Only ${esc(lineBase(l))} trains">${bullet(l)}</button>`).join('')}</div>
+        <div class="sub" style="margin-top:4px">${pickd ? `Only ${esc(pickd)} trains · tap it again for all` : 'Tap a line to see only its trains'}</div></div>
       <div class="sub" style="text-align:right">${here}</div></div><div class="board-dirs">${dirs}</div>`;
   const age = d.feed_ts ? Math.round((d.now - d.feed_ts) / 60) : null;
   $('#status').innerHTML = `Live MTA data${age != null ? ` · updated ${age < 1 ? 'just now' : age + ' min ago'}` : ''} · refreshes every 20 s`
