@@ -273,12 +273,63 @@
   .fine { margin-top:22px; font-size:12px; color:var(--faint); }
 
   /* settings: slides up over the app */
-  #settings { position:fixed; inset:0; z-index:25; background:rgba(0,0,0,.5); opacity:0; transition:opacity .28s; }
-  #settings.open { opacity:1; }
+  #settings, .sheet { position:fixed; inset:0; z-index:25; background:rgba(0,0,0,.5); opacity:0; transition:opacity .28s; }
+  #settings.open, .sheet.open { opacity:1; }
   .sheet-panel { position:absolute; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top) + 10px); margin:0 auto; max-width:560px;
                  background:#0c0c0e; border:1px solid var(--line); border-bottom:0; border-radius:22px 22px 0 0;
                  display:flex; flex-direction:column; transform:translateY(100%); transition:transform .32s cubic-bezier(.2,.9,.25,1); }
-  #settings.open .sheet-panel { transform:none; }
+  #settings.open .sheet-panel, .sheet.open .sheet-panel { transform:none; }
+  .sheet-panel.short { top:auto; max-height:min(80vh, 760px); }
+  .grab { width:38px; height:5px; border-radius:3px; background:var(--line-2); margin:8px auto 0; flex:none; }
+  .sheet-head.mid { display:grid; grid-template-columns:1fr auto 1fr; border-bottom:0; padding:10px 18px 6px; }
+  .sheet-head.mid .link { justify-self:end; background:var(--card-3); border-radius:99px; padding:7px 14px; font-size:15px; }
+
+  /* Next trains board */
+  .bd-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .bd-name { font-size:32px; font-weight:800; letter-spacing:-.8px; line-height:1.05; }
+  .bd-meta { display:grid; justify-items:end; gap:8px; flex:none; padding-top:2px; }
+  .bd-ref { font:inherit; font-size:13px; color:var(--faint); background:none; border:0; cursor:pointer; display:inline-flex; gap:5px; align-items:center; padding:0; }
+  .bd-ref svg, .bd-walk svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .bd-walk { display:inline-flex; gap:6px; align-items:center; font-size:15px; color:var(--mute); }
+  .bd-tools { display:flex; gap:10px; align-items:center; margin-top:16px; }
+  .bd-alerts { flex:1; display:flex; align-items:center; gap:10px; font:inherit; font-size:15px; font-weight:500; cursor:pointer; text-align:left;
+               color:#ffc457; background:rgba(255,159,10,.11); border:1px solid rgba(255,159,10,.16); border-radius:14px; padding:13px 14px; }
+  .bd-alerts.none { color:var(--mute); background:var(--card-2); border-color:var(--line); }
+  .chev-i { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .bd-alerts .chev { margin-left:auto; display:flex; transition:transform .2s; } .bd-alerts.open .chev { transform:rotate(180deg); }
+  .bd-alerts svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .bd-count { font:inherit; font-size:15px; color:var(--mute); background:none; border:0; padding:6px 2px; cursor:pointer; -webkit-appearance:none; appearance:none; }
+  .bd-count-wrap { position:relative; display:flex; align-items:center; gap:4px; color:var(--mute); }
+  .bd-alert-list { margin-top:10px; display:grid; gap:10px; font-size:14px; color:var(--mute); }
+  .bcols { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; margin-top:20px; }
+  .bcol { min-width:0; }
+  .bcol-h b { display:block; font-size:17px; } .bcol-h span { display:block; font-size:13px; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bcol.r .bcol-h { text-align:right; }
+  .bt { display:flex; align-items:center; gap:12px; width:100%; font:inherit; color:var(--ink); background:none; border:0; padding:11px 0;
+        cursor:pointer; text-align:left; min-width:0; -webkit-tap-highlight-color:transparent; }
+  .bt:active { opacity:.6; }
+  .bcol.r .bt { flex-direction:row-reverse; text-align:right; }
+  .bt .bullet { width:36px; height:36px; font-size:20px; }
+  .bt-t { min-width:0; display:grid; }
+  .bt-t b { font-size:21px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.15; }
+  .bt-t b.soon { color:var(--amber); } .bt-t b.now { color:var(--good); }
+  .bt-t small { font-size:12px; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bcol .empty { font-size:13px; color:var(--faint); padding:12px 0; }
+
+  /* upcoming stops sheet */
+  .ust-h { display:flex; gap:14px; align-items:center; padding:8px 4px 4px; }
+  .ust-h .bullet { width:38px; height:38px; font-size:21px; }
+  .ust-h b { font-size:19px; display:block; }
+  .ust-list { margin-top:2px; }
+  .ust { display:grid; grid-template-columns:22px 1fr auto 14px; gap:4px 12px; align-items:center; width:100%; font:inherit; color:var(--ink);
+         background:none; border:0; border-bottom:1px solid var(--line); padding:13px 2px; cursor:pointer; text-align:left; position:relative; }
+  .ust:active { background:var(--card-2); }
+  .ust .dot { width:11px; height:11px; border-radius:50%; border:2px solid var(--c, var(--mute)); justify-self:center; background:#0c0c0e; z-index:1; }
+  .ust::before { content:''; position:absolute; left:12px; top:0; bottom:0; width:2px; background:var(--c, var(--line-2)); opacity:.35; }
+  .ust:first-child::before { top:50%; } .ust:last-child::before { bottom:50%; }
+  .ust .nm { font-size:17px; font-weight:500; }
+  .ust .mini { margin-top:5px; } .ust .mini .bullet { width:19px; height:19px; font-size:11px; }
+  .ust .m { color:var(--mute); font-size:16px; font-variant-numeric:tabular-nums; } .ust .chev { color:var(--faint); font-size:20px; }
   .sheet-head { display:flex; justify-content:space-between; align-items:center; padding:16px 18px; border-bottom:1px solid var(--line); }
   .sheet-head b { font-size:17px; }
   .link { font:inherit; font-size:16px; font-weight:600; color:var(--amber); background:none; border:0; cursor:pointer; padding:4px; }
@@ -376,6 +427,32 @@
   </div>
   </div></div>
 </main>
+</div>
+
+<!-- a train's upcoming stops -->
+<div id="stops" class="sheet" hidden>
+  <div class="sheet-panel short">
+    <div class="grab"></div>
+    <div class="sheet-head mid"><span></span><b>Upcoming stops</b><button class="link" id="stopsDone">Done</button></div>
+    <div class="sheet-body" id="stopsBody"></div>
+  </div>
+</div>
+
+<!-- first sign-in: where's home? -->
+<div id="homeAsk" class="sheet" hidden>
+  <div class="sheet-panel short">
+    <div class="grab"></div>
+    <div class="sheet-body" style="padding-top:18px">
+      <div class="big" style="font-size:28px">Where's home?</div>
+      <div class="sub" style="margin-top:6px">Set it once. A Home tab then plans from wherever you are to your door.</div>
+      <div class="row" style="margin-top:16px; flex-wrap:nowrap"><input id="askHome" class="field grow" placeholder="Your home address" autocomplete="street-address">
+        <button class="btn primary" id="askHomeSave">Save</button></div>
+      <button class="btn here" id="askHomeHere"><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.2L12.5 20z"/></svg> I'm home now: use my current location</button>
+      <div class="sub" id="askHomeMsg" style="margin-top:8px"></div>
+      <button class="btn wide" id="askLater" style="margin-top:18px">Set up later</button>
+      <div class="sub center" style="margin-top:8px">You can set it any time in your profile.</div>
+    </div>
+  </div>
 </div>
 
 <!-- settings -->
@@ -523,7 +600,23 @@ function startApp(j) {
   drawMe();
   if (!appStarted) { appStarted = true; initTabs(); if (ride) { keepScreenOn(); loadRide(); } }
   selectTab(trip);
+  if (!me.home && !localStorage.getItem('homeLater:' + me.email)) setTimeout(openHomeAsk, 400);
 }
+// the home was saved or removed: show/hide the Home tab, and go there right after setting it from the prompt
+function homeChanged() {
+  const fromAsk = !$('#homeAsk').hidden;
+  if (fromAsk) closeSheet('#homeAsk');
+  if (me.home && (fromAsk || trip === 'home')) { data = null; selectTab('home'); } else drawTabs();
+  if (!me.home && trip === 'home') selectTab('stations');
+}
+function openSheet(sel) { const el = $(sel); el.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open'))); }
+function closeSheet(sel) { const el = $(sel); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
+function openHomeAsk() { $('#askHome').value = ''; $('#askHomeMsg').textContent = ''; openSheet('#homeAsk'); }
+$('#askHomeSave').onclick = () => saveHome($('#askHome').value.trim(), $('#askHomeMsg'));
+$('#askHome').addEventListener('keydown', e => { if (e.key === 'Enter') $('#askHomeSave').click(); });
+$('#askHomeHere').onclick = () => saveHomeHere($('#askHomeMsg'));
+$('#askLater').onclick = () => { localStorage.setItem('homeLater:' + me.email, '1'); closeSheet('#homeAsk'); };
+$('#homeAsk').onclick = e => { if (e.target.id === 'homeAsk') $('#askLater').click(); };
 const initial = () => ((me.name || me.email || '?').trim()[0] || '?').toUpperCase();
 function drawMe() { $('#meBtn').textContent = initial(); $('#setAvatar').textContent = initial(); }
 
@@ -559,7 +652,7 @@ async function saveHome(text, msgEl) {
   if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || 'Couldn\'t save that.'; return false; }
   me.home = r.home;
   msgEl.className = 'sub ok'; msgEl.textContent = r.home ? `Saved: ${r.home.name}` : 'Home removed.';
-  if (trip === 'home') { data = null; showAnyCard(); load(); }
+  homeChanged();
   return true;
 }
 $('#setHomeSave').onclick = () => saveHome($('#setHome').value.trim(), $('#setHomeMsg'));
@@ -567,17 +660,18 @@ $('#setHomeSave').onclick = () => saveHome($('#setHome').value.trim(), $('#setHo
 async function saveHomeHere(msgEl) {
   msgEl.className = 'sub'; msgEl.textContent = 'Getting your location…';
   let p;
-  try {
-    p = await new Promise((ok, fail) => navigator.geolocation
+  try {  // "Near me" may already be following you: use its fix if it's fresh (asking again can stall while it watches)
+    p = lastPos && Date.now() - lastPos.t < 15000 ? { latitude: lastPos.lat, longitude: lastPos.lng }
+      : await new Promise((ok, fail) => navigator.geolocation
       ? navigator.geolocation.getCurrentPosition(x => ok(x.coords), e => fail(new Error("Couldn't get your location (" + e.message + ").")),
-          { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 })
       : fail(new Error('Location not available in this browser.')));
   } catch (e) { msgEl.className = 'err'; msgEl.textContent = e.message; return; }
   const r = await send('/api/me/home', { lat: p.latitude, lng: p.longitude }, 'PUT');
   if (!r.ok) { msgEl.className = 'err'; msgEl.textContent = r.error || "Couldn't save that."; return; }
   me.home = r.home; $('#setHome').value = '';
   msgEl.className = 'sub ok'; msgEl.textContent = `Saved: ${r.home.name}`;
-  if (trip === 'home') { data = null; showAnyCard(); load(); }
+  homeChanged();
 }
 $('#setHomeHere').onclick = () => saveHomeHere($('#setHomeMsg'));
 $('#setHome').addEventListener('keydown', e => { if (e.key === 'Enter') $('#setHomeSave').click(); });
@@ -740,7 +834,7 @@ $('#ctxMenu').onclick = e => {
   if (!act) return;
   if (act === 'rename') iosAlert({ title: 'Rename Tab', input: currentName(id), ok: 'Save', onOk: renameTab });
   if (act === 'delete') iosAlert({ title: `Delete "${currentName(id)}"?`, msg: 'This removes the saved trip.', ok: 'Delete', danger: true,
-    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab('home'); else drawTabs(); } });
+    onOk: id => { setBookmarks(bookmarks().filter(b => 'bm:' + b.id !== id)); if (trip === id) selectTab(me.home ? 'home' : 'stations'); else drawTabs(); } });
   if (act === 'edit') {
     closeMenu();
     if (trip !== id) selectTab(id);
@@ -757,9 +851,9 @@ function renameTab(id, v) {
 }
 
 function drawTabs() {
-  const items = [['home', tabName('home', 'Home')], ['stations', tabName('stations', 'Next trains')],
+  const items = [...(me.home ? [['home', tabName('home', 'Home')]] : []), ['stations', tabName('stations', 'Next trains')],
                  ...state.tabs.map(b => ['bm:' + b.id, b.name])];
-  if (![...items.map(x => x[0]), 'any'].includes(trip)) trip = 'home';
+  if (![...items.map(x => x[0]), 'any'].includes(trip)) trip = items[0][0];
   const order = state.prefs.order || [];  // your drag order; new tabs go at the end
   const rank = id => order.includes(id) ? order.indexOf(id) : 1000 + items.findIndex(x => x[0] === id);
   items.sort((a, b) => rank(a[0]) - rank(b[0]));
@@ -1040,6 +1134,7 @@ function drawAlerts() {  // collapsed: just the affected lines; tap to read them
   $('#alertCount').innerHTML = alertList.length ? lines.slice(0, 8).map(bullet).join('') : '<span class="sub">none</span>';
   $('#alerts').innerHTML = !alertList.length ? 'No active alerts on these lines.' :
     alertList.map(x => `<div class="alert"><span>${x.routes.map(bullet).join('')}</span><span>${alertText(x.text)}</span></div>`).join('');
+  if (isStations() && st.board) renderBoard(st.board);
 }
 // ------------------------------------------------------------- on-the-train mode
 // The server watches your train every 15 s and pushes a notification if the plan changes,
@@ -1222,7 +1317,7 @@ const distText = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1609).
 function showPanels() {
   const s = isStations();
   ['#stCard', '#stBoard'].forEach(x => $(x).hidden = !s);
-  ['#planCard', '#optsCard', '#walkCard'].forEach(x => $(x).hidden = s);
+  ['#planCard', '#optsCard', '#walkCard', '#alertsCard'].forEach(x => $(x).hidden = s);
   if (s) startStations(); else stopStations();
 }
 function startStations() {
@@ -1298,33 +1393,83 @@ async function loadBoard() {
   } catch (e) { if (e.message !== 'signed out') $('#status').innerHTML = '<span class="warn">No connection. Retrying…</span>'; }
   st.timer = setTimeout(loadBoard, 20000);
 }
+st.count = +(localStorage.getItem('st:count') || 5);
+const ICON = {
+  refresh: '<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>',
+  walk: '<svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 21 2-6 3 3v3M7 12l3-4 4 1 2 4 3 1M10 8l-1 5"/></svg>',
+  chev: '<svg class="chev-i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+};
+// countdown text: "Now", "1:30" under 2 minutes (ticks every second), else "4 min"
+function cdText(arr) {
+  const sec = Math.round(arr - Date.now() / 1000);
+  if (sec <= 30) return ['Now', 'now'];
+  if (sec < 120) return [`${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`, 'soon'];
+  return [`${Math.round(sec / 60)} min`, ''];
+}
+setInterval(() => document.querySelectorAll('#stBoard [data-arr]').forEach(el => {
+  const [t, c] = cdText(+el.dataset.arr); if (el.textContent !== t) { el.textContent = t; el.className = c; }
+}), 1000);
 $('#stBoard').addEventListener('click', e => {
-  const b = e.target.closest('.line-pick'); if (!b || !st.board) return;
-  st.line = st.line === b.dataset.line ? null : b.dataset.line; st.lineFor = st.board.station.id;
-  renderBoard(st.board);
+  const pick = e.target.closest('.line-pick'), tr = e.target.closest('.bt');
+  if (pick && st.board) { st.line = st.line === pick.dataset.line ? null : pick.dataset.line; st.lineFor = st.board.station.id; renderBoard(st.board); }
+  else if (tr) openStops(tr.dataset.trip, tr.dataset.dir);
+  else if (e.target.closest('#bdAlerts')) { st.alertsOpen = !st.alertsOpen; renderBoard(st.board); }
+  else if (e.target.closest('#bdRef')) loadBoard();
+});
+$('#stBoard').addEventListener('change', e => {
+  if (e.target.id === 'bdCount') { st.count = +e.target.value; localStorage.setItem('st:count', st.count); renderBoard(st.board); }
 });
 function renderBoard(d) {
-  const s = d.station, now = Date.now() / 1000;
-  const here = st.mode === 'near' && st.pos ? `Nearest to you · ${distText(meters(st.pos, s))} away` : 'Pinned station';
+  const s = d.station;
   if (st.line && st.lineFor !== s.id) st.line = null;  // a new station shows every line again
   const lines = s.line_list || s.lines.split(''), pickd = st.line;
-  const dirs = d.dirs.map(g => ({ ...g, trains: pickd ? g.trains.filter(t => lineBase(t.route) === pickd) : g.trains }))
-    .map(g => `<div class="board-dir"><h3>${esc(g.label)}</h3><div class="hint">${esc(g.hint)}</div>
-      ${g.trains.length ? g.trains.map(t => {
-        const m = Math.max(0, Math.round((t.arr - now) / 60));
-        return `<div class="arr">${bullet(t.route)}<div>to <b>${esc(t.to)}</b>${t.platform ? `<div class="sub">${esc(t.platform)}</div>` : ''}</div>
-          <div class="when ${m === 0 ? 'due' : ''}">${m === 0 ? 'Due' : m + ' min'}<small>${fmt(t.arr)}</small></div></div>`; }).join('')
-        : `<div class="sub" style="padding:8px 0">No ${pickd ? esc(pickd) + ' ' : ''}trains in the next hour.</div>`}</div>`).join('');
-  $('#stBoard').innerHTML = `<div style="font-size:24px;font-weight:800;letter-spacing:-.5px">${esc(s.name)}</div>
-      <div class="sub">${s.also.length ? `also ${esc(s.also.join(', '))} · ` : ''}${here}</div>
-      <div class="bullets line-picks" style="margin-top:10px">${lines.map(l => `<button class="line-pick${pickd ? (lineBase(l) === pickd ? ' on' : ' off') : ''}"
-        data-line="${esc(lineBase(l))}" aria-label="Only ${esc(lineBase(l))} trains">${bullet(l)}</button>`).join('')}</div>
-      <div class="sub" style="margin-top:6px">${pickd ? `Only ${esc(pickd)} trains · tap it again for all` : 'Tap a line to see only its trains'}</div>
-      <div class="board-dirs">${dirs}</div>`;
+  const walkMin = st.mode === 'near' && st.pos ? Math.max(1, Math.round(meters(st.pos, s) / 80)) : null;
   const age = d.feed_ts ? Math.round((d.now - d.feed_ts) / 60) : null;
-  $('#status').innerHTML = `Live MTA data${age != null ? ` · updated ${age < 1 ? 'just now' : age + ' min ago'}` : ''} · refreshes every 20 s`
-    + (d.errors && d.errors.length ? ` · <span class="warn">${esc(d.errors.join('; '))}</span>` : '');
+  const cols = d.dirs.map((g, i) => {
+    let trains = pickd ? g.trains.filter(t => lineBase(t.route) === pickd) : g.trains;
+    if (st.count) trains = trains.slice(0, st.count);
+    const rows = trains.map(t => { const [txt, cls] = cdText(t.arr);
+      return `<button class="bt" data-trip="${esc(t.trip)}" data-dir="${g.dir}">${bullet(t.route)}
+        <span class="bt-t"><b class="${cls}" data-arr="${t.arr}">${txt}</b><small>${esc(t.to)}${t.platform ? ' · ' + esc(t.platform) : ''}</small></span></button>`; }).join('');
+    return `<div class="bcol${i ? ' r' : ''}"><div class="bcol-h"><b>${g.dir === 'N' ? 'Uptown' : 'Downtown'}</b><span>${esc(g.label.replace(/^To /, 'to '))}</span></div>
+      ${rows || `<div class="empty">No ${pickd ? esc(pickd) + ' ' : ''}trains in the next hour.</div>`}</div>`;
+  }).join('');
+  const nA = alertList.length;
+  $('#stBoard').innerHTML = `<div class="bd-top"><div class="bd-name">${esc(s.name)}</div>
+      <div class="bd-meta"><button class="bd-ref" id="bdRef" aria-label="Refresh">${ICON.refresh}${age == null ? 'Live' : age < 1 ? 'Just now' : age + ' min ago'}</button>
+        ${walkMin ? `<span class="bd-walk">${ICON.walk}${walkMin} min walk</span>` : ''}</div></div>
+    <div class="sub" style="margin-top:4px">${s.also.length ? `also ${esc(s.also.join(', '))} · ` : ''}${st.mode === 'near' && st.pos ? `Nearest to you · ${distText(meters(st.pos, s))}` : 'Pinned station'}</div>
+    <div class="bullets line-picks" style="margin-top:12px">${lines.map(l => `<button class="line-pick${pickd ? (lineBase(l) === pickd ? ' on' : ' off') : ''}"
+      data-line="${esc(lineBase(l))}" aria-label="Only ${esc(lineBase(l))} trains">${bullet(l)}</button>`).join('')}</div>
+    <div class="bd-tools"><button class="bd-alerts${nA ? '' : ' none'}${st.alertsOpen && nA ? ' open' : ''}" id="bdAlerts">${ICON.alert}
+        ${nA ? `${nA} service alert${nA > 1 ? 's' : ''}` : 'No service alerts'}${nA ? `<span class="chev">${ICON.chev}</span>` : ''}</button>
+      <label class="bd-count-wrap"><select class="bd-count" id="bdCount" aria-label="How many trains">
+        ${[[5, 'Next 5'], [10, 'Next 10'], [0, 'All']].map(([v, t]) => `<option value="${v}"${st.count === v ? ' selected' : ''}>${t}</option>`).join('')}</select>${ICON.chev}</label></div>
+    ${st.alertsOpen && nA ? `<div class="bd-alert-list">${alertList.map(x => `<div class="alert"><span>${x.routes.map(bullet).join('')}</span><span>${alertText(x.text)}</span></div>`).join('')}</div>` : ''}
+    <div class="bcols">${cols}</div>
+    <div class="sub" style="margin-top:12px">${pickd ? `Only ${esc(pickd)} trains · tap it again for all` : 'Tap a line for only its trains · tap a train for its stops'}</div>`;
+  $('#status').innerHTML = d.errors && d.errors.length ? `<span class="warn">${esc(d.errors.join('; '))}</span>` : '';
 }
+// tap a train: its next stops, with the lines you can switch to at each
+async function openStops(tid, dir) {
+  $('#stopsBody').innerHTML = '<div class="sub" style="padding:16px 4px">Loading…</div>'; openSheet('#stops');
+  let u;
+  try { u = await (await api(`/api/trains/${encodeURIComponent(tid)}/stops?from=${encodeURIComponent(st.cid)}`)).json(); } catch (e) { return; }
+  if (u.error) { $('#stopsBody').innerHTML = `<div class="sub" style="padding:16px 4px">${esc(u.error)}</div>`; return; }
+  const [left] = cdText(u.dep);
+  $('#stopsBody').innerHTML = `<div class="ust-h">${bullet(u.route)}<div><b>${dir === 'N' ? 'Uptown' : 'Downtown'} · to ${esc(u.to)}</b>
+      <div class="sub">From ${esc(u.from)} · ${left === 'Now' ? 'leaving now' : 'leaves in ' + left}</div></div></div>
+    <div class="label">Estimated arrivals from now</div>
+    <div class="ust-list r${lineBase(u.route)}">${u.stops.map(x => `<button class="ust" ${x.cid ? `data-cid="${esc(x.cid)}"` : ''}><i class="dot"></i>
+      <div><div class="nm">${esc(x.name)}</div>${x.lines.length ? `<div class="mini bullets">${x.lines.map(bullet).join('')}</div>` : ''}</div>
+      <span class="m">${Math.max(1, Math.round((x.arr - Date.now() / 1000) / 60))} min</span><span class="chev">›</span></button>`).join('')}</div>`;
+}
+$('#stopsDone').onclick = () => closeSheet('#stops');
+$('#stops').onclick = e => {
+  if (e.target.id === 'stops') return closeSheet('#stops');
+  const b = e.target.closest('.ust[data-cid]'); if (b) { closeSheet('#stops'); pin(b.dataset.cid); }
+};
 
 // ------------------------------------------------------------- start: signed in? -> app, else sign-in screen
 (async function boot() {

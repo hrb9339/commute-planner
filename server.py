@@ -1067,6 +1067,16 @@ def api_station_arrivals(cid):
     return jsonify(res)
 
 
+@app.get("/api/trains/<path:tid>/stops")  # a train's next stops, from the station you're looking at
+def api_train_stops(tid):
+    feed = get_trips()
+    res = router.upcoming_stops(feed["trips"], tid, request.args.get("from", ""), time.time())
+    if res is None:
+        return jsonify({"error": "That train isn't in the live data anymore."}), 404
+    res["now"] = time.time()
+    return jsonify(res)
+
+
 @app.get("/api/alerts")
 def api_alerts():
     want = set((request.args.get("routes") or ",".join(CONFIG["alert_routes"])).split(","))

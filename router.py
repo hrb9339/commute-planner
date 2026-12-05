@@ -666,3 +666,26 @@ def arrivals(trips, cid, now, window_min=60, per_dir=12):
         heads[d] = ("To " + ", ".join(tos[:3])) if tos else DIR_LABEL[d]
     return {"station": _cx_public(c), "dirs": [{"dir": d, "label": heads[d], "hint": DIR_LABEL[d], "trains": out[d]}
                                                 for d in ("N", "S")]}
+
+
+def upcoming_stops(trips, trip_id, cid, now, limit=30):
+    """The stops a train makes after station `cid`: name, lines you can switch to there, arrival time."""
+    prep(trips)
+    t = next((x for x in trips if x["id"] == trip_id), None)
+    c = COMPLEXES.get(cid)
+    if not t or not c or not t["seq"]:
+        return None
+    seq = t["seq"]
+    start = next((i for i, (s, a, d) in enumerate(seq) if parent(s) in c["parents"] and d >= now - 60), None)
+    if start is None:
+        return None
+    me = route_name(t["route"])
+    base = me[0] if len(me) == 2 and me.endswith("X") else me
+    stops = []
+    for s, a, d in seq[start + 1:start + 1 + limit]:
+        cx = COMPLEXES.get(COMPLEX_OF.get(parent(s)))
+        lines = [l for l in (line_tokens(cx["lines"]) if cx else []) if l != base]
+        stops.append({"name": station_label(s), "cid": cx["id"] if cx else None, "lines": lines,
+                      "arr": a, "min": max(0, round((a - now) / 60))})
+    return {"route": me, "to": station_label(seq[-1][0]), "dir": seq[start][0][-1], "from": c["name"],
+            "dep": seq[start][2], "stops": stops}

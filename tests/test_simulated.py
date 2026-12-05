@@ -160,6 +160,12 @@ plats = {t["platform"] for d in b["dirs"] for t in d["trains"]}
 check(b["station"]["name"].startswith("Atlantic") and len(b["station"]["line_list"]) >= 9,
       f"Atlantic Av complex groups lines {b['station']['line_list']}")
 check(any("B Q" in (p or "") for p in plats), f"Platforms labelled ({plats})")
+q = next(t for d in b["dirs"] for t in d["trains"] if t["trip"] == "Q1")
+u = c.get(f"/api/trains/{q['trip']}/stops?from={cid}").json
+check([s["name"] for s in u.get("stops", [])][:1] == ["DeKalb Av"] and "Q" not in u["stops"][0]["lines"]
+      and "R" in u["stops"][0]["lines"] and u["from"].startswith("Atlantic"),
+      f"Train's upcoming stops, with lines to switch to ({u.get('stops', [])[:1]})")
+check(c.get(f"/api/trains/nope/stops?from={cid}").status_code == 404, "Unknown train: 404")
 
 # 8. "Next stop" alerts: one stop before the switch, then one stop before getting off
 reset_feeds(); CLOCK[0] = m(16); refresh(); PUSHES.clear()
