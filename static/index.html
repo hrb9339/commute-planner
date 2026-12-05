@@ -45,8 +45,8 @@
 
   /* header: tabs + your avatar; a dark blurred strip that stays on top, below the status bar */
   .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px;
-         margin:0 calc(-1 * max(14px, env(safe-area-inset-left))); padding:calc(env(safe-area-inset-top) + 14px) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
-         background:linear-gradient(rgba(5,6,10,.78), rgba(5,6,10,.42)); -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur);
+         margin:0 calc(-1 * max(14px, env(safe-area-inset-left))); padding:calc(env(safe-area-inset-top) + 26px) max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left));
+         background:linear-gradient(rgba(5,6,10,.94) calc(env(safe-area-inset-top) + 8px), rgba(5,6,10,.5)); -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur);
          border-bottom:1px solid var(--line); }
   .brand { display:none; align-items:center; gap:10px; font-size:18px; font-weight:700; letter-spacing:-.3px; white-space:nowrap; }
   .brand img { width:30px; height:30px; border-radius:8px; }
