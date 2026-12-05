@@ -17,7 +17,7 @@ from flask import Flask, jsonify, send_from_directory, request
 from google.transit import gtfs_realtime_pb2
 
 BASE = Path(__file__).parent
-CONFIG = json.loads((BASE / "config.json").read_text())
+CONFIG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
 TRIPS = {t["id"]: t for t in CONFIG["trips"]}
 S_ANY = router.Settings(CONFIG)
 WALK_CACHE = BASE / "walk_cache.json"
@@ -33,7 +33,7 @@ FEED_TTL = 20  # seconds
 def load_env():
     env = BASE / ".env"
     if env.exists():
-        for line in env.read_text().splitlines():
+        for line in env.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.strip().startswith("#"):
                 k, v = line.split("=", 1)
                 os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
@@ -43,7 +43,7 @@ load_env()
 GOOGLE_KEY = os.environ.get("GOOGLE_MAPS_API_KEY", "")
 
 
-STOP_NAMES = json.loads((BASE / "stop_names.json").read_text())
+STOP_NAMES = json.loads((BASE / "stop_names.json").read_text(encoding="utf-8"))
 ACCESS_TOKEN = os.environ.get("ACCESS_TOKEN", "")
 
 
@@ -130,7 +130,7 @@ def walk_times(tc):
     # ask Google again only if the addresses or stations for this trip change
     sig = json.dumps([CONFIG["places"][tc["from"]], CONFIG["places"][tc["to"]],
                       sorted(tc["starts"]), sorted(tc["ends"])])
-    cache = json.loads(WALK_CACHE.read_text()) if WALK_CACHE.exists() else {}
+    cache = json.loads(WALK_CACHE.read_text(encoding="utf-8")) if WALK_CACHE.exists() else {}
     c = cache.get(tc["id"])
     if c and c.get("sig") == sig:
         return {**defaults, **c["walk"]}, c["source"]
@@ -139,7 +139,7 @@ def walk_times(tc):
     try:
         walk = google_walks(tc)
         cache[tc["id"]] = {"sig": sig, "walk": walk, "source": "Google Maps"}
-        WALK_CACHE.write_text(json.dumps(cache, indent=2))
+        WALK_CACHE.write_text(json.dumps(cache, indent=2), encoding="utf-8")
         return {**defaults, **walk}, "Google Maps"
     except Exception as e:
         return defaults, f"defaults (Google error: {e})"
@@ -199,7 +199,7 @@ def leg(route, from_stop, dep, to_stop, arr):
 # Same-platform transfers have walk 0. Walk time: your own timing (walk_min in config) >
 # MTA's published minimum transfer time (mta_transfers.json) > default_walk_transfer_min.
 
-MTA_TRANSFERS = json.loads((BASE / "mta_transfers.json").read_text())
+MTA_TRANSFERS = json.loads((BASE / "mta_transfers.json").read_text(encoding="utf-8"))
 
 
 def prepare_transfer(x):

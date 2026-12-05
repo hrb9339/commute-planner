@@ -2,12 +2,13 @@
 
 A small web app that reads live MTA predictions for **every subway line**.
 
-- **Your tabs:** Home → Work, Work → Home, Work → Jay St. These are tuned trips with your stations, exits and switch points.
+- **Your tabs:** To NYU Econ, To Home, To Jay St. These are tuned trips with your stations, exits and switch points. NYU Econ is 19 W 4th St.
 - **Next trains:** a live arrivals board for any station, like the screens on the platform. **Near me** follows your location and switches to the nearest station when you get to a new one (no notifications, the board just updates). You can also search a station by name (e.g. "atlantic", "36 st r", "w 4") or tap a nearby one. Big stations show all their lines together, with which platform each train uses.
 - **Anywhere +:** type any From and To in NYC (address, place name, or **My location**). It searches every line, with up to 2 switches, the same way as your tabs: soonest arrival at the door wins, with no penalty for switching. Tap **Save as tab** to keep a trip next to your others. Saved tabs live in your phone's browser.
 
-- **Before you leave:** set **Arrive by** (it tells you when to leave) or **Leave at / Now** (it shows the fastest option from then). Each option compares the direct train with same-platform switches, e.g. R → D at 36 St.
-- **On the train:** tap **I'm on this R →** on the option you took, or **I'm on a train** and pick it by its next stop. The ride card follows that train live (refreshes every 15 s) and tells you **Switch at 36 St** or **Stay on the R**, with the connecting train's time and your arrival at work. It also lists the next few connections at each switch point.
+- **Before you leave:** pick **Leave** (fastest from now, or from a time you set) or **Arrive by** (it tells you when to leave). The main card shows just the answer: "Leave in 10 min", your arrival time, and the trains (e.g. R › N, Switch at 59 St). Tap **Steps** for the walk-by-walk and train-by-train detail. Up to 4 **Other options** sit below as one-line cards; tap one to open it. Each option compares staying on with switching, e.g. R → D at 36 St, and shows "saves X min".
+- **Screen:** fills the screen on a phone (one column) and on a laptop (two columns). Service alerts are folded into one line showing the affected lines; tap to read them.
+- **On the train:** open **Steps** on the option you took and tap **I'm on this R →**, or tap **Already on a train?** and pick it by its next stop. The ride card follows that train live (refreshes every 15 s) and tells you **Switch at 36 St** or **Stay on the R**, with the connecting train's time and your arrival at work. It also lists the next few connections at each switch point.
 - **Live alerts while you ride.** The server re-checks your train and the connecting trains every 15 s, even with your phone locked, and sends a notification when:
   - **the plan changes:** "Change of plan: Stay on the R. The D you were going to catch at 36 St is now leaving 12:02 (was 11:52)." Or the reverse: switch where it wasn't worth it before.
   - **your connection slips 3+ min but is still worth it:** "D at 36 St delayed, still switch."
@@ -15,7 +16,8 @@ A small web app that reads live MTA predictions for **every subway line**.
   - **the MTA posts a new alert** for your lines mid-ride.
 
   The plan doesn't flip for small changes: another option has to be at least 1 min faster. After you pass the switch station, it assumes you switched and follows your new train. If you didn't switch, tap **Wrong train?**
-- Service alerts for the R, D, N, F, A and C.
+- Service alerts for the lines on your trips (or, on Next trains and Anywhere, the lines in view). MTA line tokens like `[R]` are drawn as line symbols.
+- **Express vs local is automatic:** each train's stops come from the live feed, so it knows when the N makes local stops (weekends, 8 St-NYU) or skips them (weekdays, planned work).
 
 ---
 
@@ -24,19 +26,22 @@ A small web app that reads live MTA predictions for **every subway line**.
 
 ## 1. Try it on your laptop
 ```bash
-cd commute
+cd commute-planner
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 echo "GOOGLE_MAPS_API_KEY=your_key_here" > .env
+python tests/test_simulated.py                         # offline check, no network needed
 python server.py
 ```
-Open http://localhost:5050.
+Open http://localhost:5050. On your phone on the same Wi-Fi (or your phone's hotspot), use `http://<laptop-ip>:5050`. Location and notifications need HTTPS, so test those on the hosted version.
+
+- **Windows:** works as is. `tzdata` (in requirements) gives Windows the New York time zone, and all data files are read as UTF-8.
 
 - **MTA:** the subway feeds don't need a key.
 - **Google:** turn on the **Routes API** (walking times) and the **Places API (New)** (finding addresses for Anywhere; the Geocoding API also works) for your key. Walking times are fetched once per trip and saved. Without a key, the defaults in `config.json` are used.
 
 ## 2. Host it for free (Render) to use it on your phone
-1. Put the `commute` folder in a **private** GitHub repo. `.env` is git-ignored, so your key won't be uploaded.
+1. Put the project in a **private** GitHub repo (this one is `hrb9339/commute-planner`). `.env` is git-ignored, so your key won't be uploaded.
 2. On https://render.com, go to **New → Blueprint** and pick the repo. It reads `render.yaml`.
 3. When asked, fill in the two settings:
    - `GOOGLE_MAPS_API_KEY`: your key
@@ -58,16 +63,17 @@ Open http://localhost:5050.
 - **Switches:** at each switch point, it takes your train's live arrival time there. It then looks at the other trains leaving that platform at least `transfer_gap_min` later, and picks whichever gets you to work soonest. A switch is only suggested if it beats staying on.
 - **"Worth it if the other train leaves by 8:29":** the latest departure at that stop that still beats staying on, using the typical run time of the connecting line right now.
 - **Ties:** if switching at 36 St and at Atlantic gets you in at the same time, it says 36 St. Once you're on the faster train, it can't leave without you.
-- **Time limits:** live predictions cover about the next 30–60 minutes. Later departures are faded and labelled *estimate*.
+- **Time limits:** live predictions cover about the next 30–60 minutes. For an Arrive-by time further ahead (e.g. tomorrow 9:30), the main card shows one *estimate* from the typical door-to-door time; check again about 30 min before you leave.
+- **Live-feed cleanup:** non-passenger timing points in the tunnels (e.g. `R65`) and trains that already finished their run are ignored.
 
 ## 4. Which switches it considers
 | Trip | Switch point | Walk between platforms |
 |---|---|---|
-| Home → Work | 59 St, 36 St, Atlantic (R ↔ D/N) | same platform |
+| To NYU Econ | 59 St, 36 St, Atlantic (R ↔ D/N) | same platform |
 | | DeKalb Av (R → B/Q) | 3 min (MTA generic value) |
 | | Jay St-MetroTech (R → A/C/F) | 1.5 min (MTA) |
 | | Atlantic Av (R → B/Q platform) | 5 min (MTA) |
-| Work → Home | same stations in reverse, ending on the R (only the R stops at Bay Ridge Av) | |
+| To Home | same stations in reverse, ending on the R (only the R stops at Bay Ridge Av) | |
 
 Walking times come from the MTA's published transfer table (`mta_transfers.json`, from their subway GTFS). Many entries are a flat 3 minutes, so they're planning values, not measurements. **Time each switch once yourself** (from stepping off the train to standing on the other platform) and set `"walk_min": <minutes>` on that transfer in `config.json`. Your value always wins. The settings panel shows which source each switch is using.
 

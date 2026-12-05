@@ -71,7 +71,7 @@
   "trips": [
     {
       "id": "to_work",
-      "name": "Home → Work",
+      "name": "To NYU Econ",
       "from": "home",
       "to": "work",
       "default_mode": "arrive",
@@ -183,7 +183,7 @@
     },
     {
       "id": "to_home",
-      "name": "Work → Home",
+      "name": "To Home",
       "from": "work",
       "to": "home",
       "default_mode": "depart",
@@ -320,7 +320,7 @@
     },
     {
       "id": "to_jay",
-      "name": "Work → Jay St",
+      "name": "To Jay St",
       "from": "work",
       "to": "jay",
       "default_mode": "depart",

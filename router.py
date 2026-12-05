@@ -17,8 +17,8 @@ from pathlib import Path
 import requests
 
 BASE = Path(__file__).parent
-STATIONS = json.loads((BASE / "stations.json").read_text())       # parent -> [name, lat, lng, lines]
-MTA_TRANSFERS = json.loads((BASE / "mta_transfers.json").read_text())  # "P|Q" -> seconds
+STATIONS = json.loads((BASE / "stations.json").read_text(encoding="utf-8"))       # parent -> [name, lat, lng, lines]
+MTA_TRANSFERS = json.loads((BASE / "mta_transfers.json").read_text(encoding="utf-8"))  # "P|Q" -> seconds
 INF = float("inf")
 
 ROUTE_ALIAS = {"FX": "F", "6X": "6", "7X": "7", "GS": "S", "FS": "S", "H": "S", "SI": "SIR"}
@@ -124,7 +124,7 @@ def geocode(text, key):
     """'lat,lng' or an address/place name -> {name, lat, lng}."""
     t = text.strip()
     try:
-        lat, lng = (float(x) for x in t.split(","))
+        lat, lng = (float(x) for x in t.lstrip("@").split(","))
         if 40 < lat < 41.2 and -74.5 < lng < -73.4:
             return {"name": "Current location" if t.startswith("@") else f"{lat:.5f}, {lng:.5f}", "lat": lat, "lng": lng}
     except ValueError:
