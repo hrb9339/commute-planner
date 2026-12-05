@@ -1033,6 +1033,52 @@ def api_plan():
 _any_cache = {}
 
 
+_suggest_cache = {}
+
+
+@app.get("/api/places/suggest")
+def api_places_suggest():
+    """Type-ahead for From / To: Google Places Autocomplete, limited to NYC, nearest first when we know where you are."""
+    q = request.args.get("q", "").strip()[:100]
+    if len(q) < 2 or not GOOGLE_KEY:
+        return jsonify([])
+    if accounts.limited(("suggest", accounts.session.get("uid")), 300, 600):
+        return accounts.too_many()
+    try:
+        lat, lng = float(request.args["lat"]), float(request.args["lng"])
+    except (KeyError, ValueError):
+        lat = lng = None
+    ck = (q.lower(), lat and round(lat, 2), lng and round(lng, 2))
+    hit = _suggest_cache.get(ck)
+    if hit and time.time() - hit[0] < 600:
+        return jsonify(hit[1])
+    body = {"input": q, "includedRegionCodes": ["us"],
+            "locationRestriction": {"rectangle": {"low": {"latitude": 40.49, "longitude": -74.27},
+                                                  "high": {"latitude": 40.92, "longitude": -73.68}}}}
+    if lat is not None and 40.4 < lat < 41 and -74.4 < lng < -73.6:
+        body["origin"] = {"latitude": lat, "longitude": lng}
+    if request.args.get("s"):
+        body["sessionToken"] = request.args["s"][:64]
+    try:
+        r = requests.post("https://places.googleapis.com/v1/places:autocomplete", json=body, timeout=6,
+                          headers={"X-Goog-Api-Key": GOOGLE_KEY, "Content-Type": "application/json"})
+        out = []
+        for sg in r.json().get("suggestions", [])[:5] if r.ok else []:
+            pp = sg.get("placePrediction") or {}
+            sf = pp.get("structuredFormat") or {}
+            main, sub = sf.get("mainText", {}).get("text", ""), sf.get("secondaryText", {}).get("text", "")
+            if main:
+                out.append({"main": main, "sub": sub.replace(", USA", ""),
+                            "text": main + (", " + sub.replace(", USA", "") if sub else ""),
+                            "m": pp.get("distanceMeters")})
+    except Exception:
+        out = []
+    if len(_suggest_cache) > 2000:
+        _suggest_cache.clear()
+    _suggest_cache[ck] = (time.time(), out)
+    return jsonify(out)
+
+
 @app.get("/api/any/plan")
 def api_any_plan():
     f, t = request.args.get("from", ""), request.args.get("to", "")

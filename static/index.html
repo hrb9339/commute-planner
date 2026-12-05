@@ -177,6 +177,17 @@
   .btn.danger, button.plain.danger { color:var(--bad); }
   .btn.wide { width:100%; padding:13px; font-size:16px; }
   .quick { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  /* place suggestions under a From / To / address box */
+  .ac { margin-top:6px; border-radius:16px; overflow:hidden; background:rgba(28,29,36,.72); border:1px solid var(--edge);
+        -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur); box-shadow:0 12px 30px rgba(0,0,0,.35); }
+  .ac button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:10px 14px; }
+  .ac button + button { border-top:1px solid var(--line); }
+  .ac button:active, .ac button.hi { background:rgba(255,255,255,.08); }
+  .ac .pin { flex:none; width:18px; height:18px; fill:none; stroke:var(--faint); stroke-width:2; }
+  .ac .tx { min-width:0; display:grid; }
+  .ac b { font-weight:600; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ac span { font-size:12.5px; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ac em { flex:none; margin-left:auto; font-style:normal; font-size:12px; color:var(--faint); }
   .quick .chip { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; font-size:13px; }
   .quick .chip svg { width:13px; height:13px; fill:var(--amber); }
   .quick .chip.dim { color:var(--faint); border-style:dashed; }
@@ -1026,7 +1037,52 @@ $('#anyGo').onclick = () => {
   }
   data = null; load();
 };
-['#anyFrom', '#anyTo'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter') $('#anyGo').click(); }));
+['#anyFrom', '#anyTo'].forEach(s => $(s).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.defaultPrevented) $('#anyGo').click(); }));
+
+// ------------------------------------------------------------- place suggestions (Google Places Autocomplete)
+function suggestBox(input, onPick) {
+  const list = document.createElement('div'); list.className = 'ac'; list.hidden = true;
+  (input.closest('.row') || input).after(list);
+  let timer = null, seq = 0, items = [], hi = -1, token = null;
+  const PIN = '<svg class="pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+  const hide = () => { list.hidden = true; items = []; hi = -1; };
+  const draw = () => {
+    list.innerHTML = items.map((x, i) => `<button type="button" data-i="${i}" class="${i === hi ? 'hi' : ''}">${PIN}<span class="tx"><b>${esc(x.main)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</span>${
+      x.m != null ? `<em>${x.m < 1000 ? Math.round(x.m / 10) * 10 + ' m' : (x.m / 1609).toFixed(1) + ' mi'}</em>` : ''}</button>`).join('');
+    list.hidden = !items.length;
+  };
+  const pick = x => { input.value = x.text; hide(); token = null; onPick && onPick(x); };
+  input.setAttribute('autocomplete', 'off');
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2 || /^(my location|home|work)$/i.test(q)) return hide();
+    timer = setTimeout(async () => {
+      const n = ++seq;
+      token = token || (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+      const near = lastPos && Date.now() - lastPos.t < 10 * 60000 ? `&lat=${lastPos.lat}&lng=${lastPos.lng}` : '';
+      try {
+        const r = await (await api(`/api/places/suggest?q=${encodeURIComponent(q)}&s=${token}${near}`)).json();
+        if (n !== seq || document.activeElement !== input) return;
+        items = Array.isArray(r) ? r : []; hi = -1; draw();
+      } catch (e) {}
+    }, 220);
+  });
+  input.addEventListener('keydown', e => {
+    if (list.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; draw(); }
+    else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); pick(items[hi]); }
+    else if (e.key === 'Escape') hide();
+  });
+  input.addEventListener('blur', () => setTimeout(hide, 150));
+  list.addEventListener('pointerdown', e => e.preventDefault());  // keep the box focused until the tap lands
+  list.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(items[+b.dataset.i]); });
+}
+// picking a place: if both ends are filled (and this isn't a saved trip being edited), find routes right away
+const goIfReady = () => { if ($('#anyFrom').value.trim() && $('#anyTo').value.trim() && $('#anyGo').textContent === 'Find routes') $('#anyGo').click(); };
+suggestBox($('#anyFrom'), () => $('#anyTo').value.trim() ? goIfReady() : $('#anyTo').focus());
+suggestBox($('#anyTo'), () => { $('#anyTo').blur(); goIfReady(); });
+['#setHome', '#setWork', '#askHome'].forEach(sel => $(sel) && suggestBox($(sel)));
 $('#saveBm').onclick = () => {
   const from = $('#anyFrom').value.trim(), to = $('#anyTo').value.trim();
   if (!from || !to) { $('#anyMsg').textContent = 'Enter From and To first.'; return; }

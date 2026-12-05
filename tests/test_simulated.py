@@ -288,5 +288,9 @@ refresh(); c.get(f"/api/rides/{second}"); refresh(); c.get(f"/api/rides/{second}
 check(sum("MTA alert" in p["title"] for p in PUSHES[n:]) == 1, "An alert is sent once")
 ALERTS["entity"] = []
 
+# Place suggestions: signed-in only, empty for too-short input, never an error
+check(c3.get("/api/places/suggest?q=jay").status_code == 401 and c.get("/api/places/suggest?q=j").json == [],
+      "Place suggestions need sign-in and 2+ letters")
+
 print("\nAll passed." if not FAILED else f"\n{FAILED} failed.")
 sys.exit(1 if FAILED else 0)
