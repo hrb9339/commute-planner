@@ -957,6 +957,8 @@ function drawTabs() {
 }
 function selectTab(id) {
   if (id !== trip) editingBm = false;
+  // + New starts a clean trip: no leftover From/To or results from the last one
+  if (id === 'any') { localStorage.setItem('any:from', 'My location'); localStorage.removeItem('any:to'); $('#hero').innerHTML = ''; $('#opts').innerHTML = ''; }
   trip = id; drawTabs(); localStorage.setItem('trip', trip); data = null; showAnyCard(); showPanels(); load();
 }
 // From / To for the current tab: Home = here -> your home; your trips = what you saved; + New = the boxes
