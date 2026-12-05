@@ -845,7 +845,8 @@ PUBLIC_PATHS = {"/healthz", "/sw.js", "/manifest.json", "/icon-192.png", "/icon-
 
 @app.get("/healthz")
 def healthz():
-    return "ok"
+    # also says whether the push key survives restarts (VAPID_PRIVATE_KEY set); the key itself is never shown
+    return "ok (push key: fixed)" if os.environ.get("VAPID_PRIVATE_KEY") else "ok (push key: temporary)"
 
 
 @app.get("/sw.js")

@@ -790,6 +790,11 @@ async function pushSubscription() {
     return (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key) })).toJSON();
   } catch (e) { console.warn('push', e); return null; }
 }
+async function existingSub() {
+  // the phone's current push subscription, without asking again (no tap needed); null if none
+  try { const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); return s ? s.toJSON() : null; }
+  catch (e) { return null; }
+}
 function unlockAudio() {
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
 }
@@ -840,9 +845,10 @@ async function loadRide() {
   try {
     const res = await fetch(`/api/rides/${ride.id}`);
     if (res.status === 404) {        // server restarted: re-create the ride on the same train
+      const sub = await existingSub();  // still valid when the server's push key is fixed
       const r = await (await fetch('/api/rides', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ride.kind === 'any' ? { kind: 'any', train: ride.train, dst: ride.dst, sub: null }
-                                                 : { trip: ride.trip, train: ride.train, sub: null }) })).json();
+        body: JSON.stringify(ride.kind === 'any' ? { kind: 'any', train: ride.train, dst: ride.dst, sub }
+                                                 : { trip: ride.trip, train: ride.train, sub }) })).json();
       ride.id = r.id; saveRide(); renderRide(r);
     } else renderRide(await res.json());
   } catch (e) {

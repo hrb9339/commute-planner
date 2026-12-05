@@ -53,7 +53,8 @@ Open http://localhost:5050. On your phone on the same Wi-Fi (or your phone's hot
    - **Android (Chrome):** start a ride and tap **Allow**. Adding it to your home screen is optional.
    - To check notifications without riding, tap **Test notification** and lock your phone; a sample alert arrives in ~5 s.
    - The ride card says "Lock-screen alerts on" when it's working. Without notifications, the page still beeps, vibrates (Android) and shows a banner while it's open, and keeps your screen on during the ride.
-6. Optional: set `VAPID_EMAIL` to your email. Push services use it as a contact address.
+6. Set `VAPID_PRIVATE_KEY` so notifications keep working after Render restarts the app. Make one with `python -c "import base64;from py_vapid import Vapid01;v=Vapid01();v.generate_keys();print(base64.urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32,'big')).rstrip(b'=').decode())"`. Optional: `VAPID_EMAIL`, a contact address for push services.
+7. Keep it awake: the free tier sleeps after ~15 min idle (the first open then takes 30-50 s). On cron-job.org, add a job that opens `https://<your-app>.onrender.com/healthz` every 10 minutes.
 
 **Free-tier note:** Render puts free apps to sleep after about 15 minutes without visits. The first load after that takes about 30–60 seconds, so open it at home a few minutes before you leave. During a ride, the server visits itself every 4 minutes so it stays awake, even with your phone locked. If the server restarts mid-ride, the page re-attaches to your train the next time it's opened, but lock-screen alerts stop until you start the ride again. Railway, Fly.io or PythonAnywhere work too: the start command is in `Procfile`.
 
