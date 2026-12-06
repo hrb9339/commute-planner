@@ -362,7 +362,7 @@
   .fine { margin-top:22px; font-size:12px; color:var(--faint); }
 
   /* settings: slides up over the app */
-  #settings, .sheet { position:fixed; inset:0; z-index:25; background:rgba(0,0,0,.5); opacity:0; transition:opacity .28s; }
+  #settings, .sheet { position:fixed; inset:0; z-index:25; overscroll-behavior:contain; background:rgba(0,0,0,.5); opacity:0; transition:opacity .28s; }
   #settings.open, .sheet.open { opacity:1; }
   .sheet-panel { position:absolute; left:0; right:0; bottom:0; top:calc(env(safe-area-inset-top) + 10px); margin:0 auto; max-width:560px;
                  background:rgba(20,21,28,.8); -webkit-backdrop-filter:blur(40px) saturate(180%); backdrop-filter:blur(40px) saturate(180%);
@@ -423,7 +423,7 @@
   .sheet-head { display:flex; justify-content:space-between; align-items:center; padding:16px 18px; border-bottom:1px solid var(--line); }
   .sheet-head b { font-size:17px; }
   .link { font:inherit; font-size:16px; font-weight:600; color:var(--amber); background:none; border:0; cursor:pointer; padding:4px; }
-  .sheet-body { overflow-y:auto; padding:6px 16px calc(28px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; }
+  .sheet-body { overflow-y:auto; padding:6px 16px calc(28px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; overscroll-behavior:contain; flex:1; min-height:0; }
   .label { margin:22px 4px 8px; font-size:12px; font-weight:600; color:var(--faint); text-transform:uppercase; letter-spacing:.07em; }
   .group { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; display:grid; gap:10px; }
   .profile { grid-template-columns:auto 1fr; align-items:center; gap:14px; margin-top:16px; }
@@ -653,7 +653,7 @@ function saveState() { clearTimeout(saveT); saveT = setTimeout(() => send('/api/
 let authMode = 'in', gReady = false;
 function showAuth(msg) {
   clearTimeout(timer); stopStations();
-  $('#app').hidden = true; $('#settings').hidden = true; $('#auth').hidden = false;
+  $('#app').hidden = true; unlockScroll('#settings'); $('#settings').hidden = true; $('#auth').hidden = false;
   setAuthMode(authMode); $('#authErr').textContent = msg || '';
   initGoogle();
 }
@@ -708,8 +708,18 @@ function startApp(j) {
   if (!me.home && !localStorage.getItem('homeLater:' + me.email)) setTimeout(openHomeAsk, 400);
 }
 // the home was saved or removed: show/hide the Home tab, and go there right after setting it from the prompt
-function openSheet(sel) { const el = $(sel); el.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open'))); }
-function closeSheet(sel) { const el = $(sel); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
+// while a sheet is open the page behind it is frozen, so scrolling the sheet can't scroll the page (iOS needs body fixed)
+const openSheets = new Set(); let lockY = 0;
+function lockScroll(id) {
+  if (!openSheets.size) { lockY = scrollY; Object.assign(document.body.style, { position: 'fixed', top: -lockY + 'px', left: '0', right: '0' }); }
+  openSheets.add(id);
+}
+function unlockScroll(id) {
+  if (!openSheets.delete(id) || openSheets.size) return;
+  Object.assign(document.body.style, { position: '', top: '', left: '', right: '' }); scrollTo(0, lockY);
+}
+function openSheet(sel) { const el = $(sel); lockScroll(sel); el.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open'))); }
+function closeSheet(sel) { const el = $(sel); unlockScroll(sel); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
 function openHomeAsk() { $('#askHome').value = ''; $('#askHomeMsg').textContent = ''; openSheet('#homeAsk'); }
 $('#askHomeSave').onclick = () => saveHome($('#askHome').value.trim(), $('#askHomeMsg'));
 $('#askHome').addEventListener('keydown', e => { if (e.key === 'Enter') $('#askHomeSave').click(); });
@@ -733,10 +743,10 @@ function openSettings() {
   $('#pwMsg').textContent = me.has_password ? '' : 'You sign in with Google. Add a password to also sign in with your email.';
   $('#setFoot').textContent = me.google ? 'Signed in with Google' : 'Signed in with email';
   $('#testPushMsg').textContent = '';
-  const el = $('#settings'); el.hidden = false;
+  const el = $('#settings'); lockScroll('#settings'); el.hidden = false;
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
 }
-function closeSettings() { const el = $('#settings'); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
+function closeSettings() { const el = $('#settings'); unlockScroll('#settings'); el.classList.remove('open'); setTimeout(() => el.hidden = true, 300); }
 $('#meBtn').onclick = openSettings;
 $('#setDone').onclick = closeSettings;
 $('#settings').onclick = e => { if (e.target.id === 'settings') closeSettings(); };
