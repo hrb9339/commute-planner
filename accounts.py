@@ -129,13 +129,22 @@ def create_user(**vals):
         return res.inserted_primary_key[0]
 
 
+def allowed(email):
+    """ALLOWED_EMAILS (comma-separated) makes the app private to those accounts; unset means open sign-up."""
+    allow = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+    return not allow or str(email or "").lower() in allow
+
+
+PRIVATE = "This app is private."
+
+
 def current_user():
     """The signed-in user, or None. A session from before a password change (older sv) no longer counts."""
     uid = session.get("uid")
     if not uid:
         return None
     u = get_user(uid)
-    if not u or (u["sv"] or 0) != session.get("sv"):
+    if not u or (u["sv"] or 0) != session.get("sv") or not allowed(u["email"]):
         return None
     return u
 
@@ -185,6 +194,8 @@ def signup():
         return too_many()
     if not EMAIL_RE.match(email) or len(email) > 254:
         return jsonify({"error": "Enter a valid email."}), 400
+    if not allowed(email):
+        return jsonify({"error": PRIVATE}), 403
     err = check_password(j.get("password"))
     if err:
         return jsonify({"error": err}), 400
@@ -202,6 +213,8 @@ def login():
     email = str(j.get("email", "")).strip().lower()
     if limited(("login-ip", ip()), 20, 600) or limited(("login", email), 10, 600):
         return too_many()
+    if not allowed(email):
+        return jsonify({"error": PRIVATE}), 403
     u = find_user(email=email)
     ok = check_password_hash(u["pw_hash"] if u and u["pw_hash"] else DUMMY_HASH, str(j.get("password", "")))
     if not u or not u["pw_hash"] or not ok:
@@ -227,6 +240,8 @@ def google_user(credential):
     if not info.get("email_verified"):
         return None, "Your Google email isn't verified."
     sub, email = info["sub"], info["email"].lower()
+    if not allowed(email):
+        return None, PRIVATE
     u = find_user(google_sub=sub)
     if not u:
         u = find_user(email=email)

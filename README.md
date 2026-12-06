@@ -216,6 +216,7 @@ The MTA feeds need no API key. Without a Google key, walking times are estimated
 | `VAPID_PRIVATE_KEY` | recommended | Persistent Web Push key (raw 32-byte key, base64url) |
 | `GOOGLE_CLIENT_ID` | optional | Enables Google sign-in (OAuth web client) |
 | `VAPID_EMAIL` | optional | Contact address for push services |
+| `ALLOWED_EMAILS` | optional | Comma-separated emails; makes the deployment private to those accounts (unset = open sign-up) |
 
 3. Optionally, add a cron job that hits `/healthz` every 10 min to keep the free instance awake.
 4. On iPhone: open the site in Safari → Share → **Add to Home Screen**, open it from the icon, start a ride and allow notifications.

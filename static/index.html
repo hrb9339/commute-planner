@@ -1603,7 +1603,8 @@ $('#testPushBtn').onclick = async () => {  // push a sample notification in 5 s
 
 // ------------------------------------------------------------- Next trains: station arrival boards
 const isStations = (id = trip) => id === 'stations';
-const st = { mode: localStorage.getItem('st:mode') || 'near', cid: localStorage.getItem('st:cid'),
+// always opens on the nearest station; a picked station lasts until you reach another one
+const st = { mode: 'near', cid: localStorage.getItem('st:cid'), pinNear: null,
              watch: null, timer: null, pos: null, lastQ: null, nearby: [], board: null };
 const meters = (a, b) => { const R = 6371000, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lng - a.lng) * r;
   const x = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
@@ -1617,8 +1618,8 @@ function showPanels() {
 }
 function startStations() {
   $('#stNear').classList.toggle('on', st.mode === 'near');
-  if (st.mode === 'near') startWatch();
-  else if (st.cid) loadBoard();
+  startWatch();
+  if (st.mode !== 'near' && st.cid) loadBoard();
   if (!st.cid && st.mode !== 'near') $('#stBoard').innerHTML = '<div class="mute">Search a station above, or tap Near me.</div>';
 }
 function stopStations() {
@@ -1628,10 +1629,12 @@ function stopStations() {
 function startWatch() {
   if (!navigator.geolocation) { $('#stBoard').innerHTML = '<div class="warn">Location isn\'t available in this browser. Search a station instead.</div>'; return; }
   if (st.watch != null) return;
-  if (!st.cid) $('#stBoard').innerHTML = '<div class="mute">Finding the nearest station…</div>';
-  else loadBoard();
+  if (st.mode === 'near') {
+    if (!st.cid) $('#stBoard').innerHTML = '<div class="mute">Finding the nearest station…</div>';
+    else loadBoard();
+  }
   st.watch = navigator.geolocation.watchPosition(onPos, e => {
-    $('#stBoard').innerHTML = `<div class="warn">Couldn't get your location (${esc(e.message)}). Allow location for this site, or search a station.</div>`;
+    if (st.mode === 'near') $('#stBoard').innerHTML = `<div class="warn">Couldn't get your location (${esc(e.message)}). Allow location for this site, or search a station.</div>`;
   }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
 }
 async function onPos(p) {
@@ -1641,7 +1644,12 @@ async function onPos(p) {
   st.lastQ = st.pos;
   try { st.nearby = await (await api(`/api/stations/nearby?lat=${st.pos.lat}&lng=${st.pos.lng}`)).json(); } catch (e) { return; }
   drawNearby();
-  if (st.mode !== 'near' || !st.nearby.length) return;
+  if (!st.nearby.length) return;
+  if (st.mode !== 'near') {  // picked a station: go back to following you once you reach a different one
+    const b = st.nearby[0];
+    if (b.dist_m > 150 || b.id === st.pinNear) return;
+    st.mode = 'near'; $('#stNear').classList.add('on'); st.cid = null;
+  }
   const best = st.nearby[0], cur = st.nearby.find(s => s.id === st.cid);
   // switch when there's a clearly closer station (avoids flip-flopping between two close ones)
   if (!cur || (best.id !== cur.id && (cur.dist_m - best.dist_m > 60 || cur.dist_m > 400))) {
@@ -1653,13 +1661,14 @@ function drawNearby() {
     `<button class="chip ${s.id === st.cid ? 'on' : ''}" data-cid="${esc(s.id)}">${esc(s.name)} · ${distText(s.dist_m)}</button>`).join('') : '';
 }
 function pin(cid) {
-  st.mode = 'pinned'; st.cid = cid; localStorage.setItem('st:mode', 'pinned'); localStorage.setItem('st:cid', cid);
-  stopStations(); $('#stNear').classList.remove('on'); $('#stSugg').innerHTML = ''; $('#stQ').value = '';
+  st.mode = 'pinned'; st.cid = cid; localStorage.setItem('st:cid', cid);
+  st.pinNear = st.nearby[0] && st.nearby[0].dist_m <= 150 ? st.nearby[0].id : null;
+  $('#stNear').classList.remove('on'); $('#stSugg').innerHTML = ''; $('#stQ').value = '';
   drawNearby(); loadBoard();
 }
 $('#stNearby').addEventListener('click', e => { const b = e.target.closest('[data-cid]'); if (b) pin(b.dataset.cid); });
 $('#stNear').onclick = () => {
-  st.mode = 'near'; localStorage.setItem('st:mode', 'near'); st.lastQ = null;
+  st.mode = 'near'; st.lastQ = null;
   $('#stNear').classList.add('on'); stopStations(); startWatch();
 };
 let sqTimer = null;

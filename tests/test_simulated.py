@@ -292,5 +292,17 @@ ALERTS["entity"] = []
 check(c3.get("/api/places/suggest?q=jay").status_code == 401 and c.get("/api/places/suggest?q=j").json == [],
       "Place suggestions need sign-in and 2+ letters")
 
+# Private mode: ALLOWED_EMAILS limits sign-up, sign-in and existing sessions to those emails
+import os
+os.environ["ALLOWED_EMAILS"] = "tester@example.com"
+c5 = server.app.test_client()
+check(c5.post("/api/auth/signup", json={"email": "new@example.com", "password": "long enough 1"}).status_code == 403
+      and c5.post("/api/auth/login", json={"email": "new@example.com", "password": "long enough 1"}).status_code == 403,
+      "Private mode: other emails can't sign up or sign in")
+check(c.get("/api/me").status_code == 200, "Private mode: the allowed account keeps working")
+os.environ["ALLOWED_EMAILS"] = "someone-else@example.com"
+check(c.get("/api/me").status_code == 401, "Private mode: a session for an email not on the list ends")
+del os.environ["ALLOWED_EMAILS"]
+
 print("\nAll passed." if not FAILED else f"\n{FAILED} failed.")
 sys.exit(1 if FAILED else 0)
