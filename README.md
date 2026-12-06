@@ -13,6 +13,24 @@ Mainstream trip planners penalize transfers, so they often keep you on a slower 
 </p>
 <p align="center"><sub>Trip plan &nbsp;·&nbsp; Ride mode &nbsp;·&nbsp; Live arrivals board</sub></p>
 
+## Why not just Google Maps?
+
+> **Transit optimizes for earliest arrival and re-plans switches live during the ride.**
+
+General-purpose planners optimize a *weighted cost*: travel time plus penalties for transfers and walking. They also hand you one plan before you leave. On the NYC subway that misses the decision riders actually face: **"Do I switch to the express at the next stop, or stay on?"** And the answer changes minute to minute with live train positions.
+
+| | Typical trip planner | Transit |
+|---|---|---|
+| **Ranking** | Penalizes transfers, so a slower one-seat ride often wins | **Earliest arrival at your door, no transfer penalty**. Switching is shown with its exact time saved ("saves 6 min") and transfer slack ("1.5 min walk · 2 min spare") |
+| **Same-platform switches** | Treated like any other transfer | Uses MTA `transfers.txt`: cross-platform switches (36 St, Atlantic Av, 59 St R↔D/N) cost **0 s**, walking transfers use MTA's minimums or your own timings |
+| **After you board** | The plan is fixed when you leave | **Re-plans every 15 s on the server** as live predictions move. At every upcoming stop it asks "if I got off here, what's my best door time?" |
+| **When things change** | You find out at the platform | **Lock-screen push alert:** "Change of plan: stay on the R, the D at 36 St is now 10 min late", or the reverse when switching becomes worth it |
+| **Acting at the right moment** | Generic arrival reminders | "**Next stop: 36 St. Switch to the D**", sent as the train leaves the stop before |
+| **Service alerts** | Every alert for a line | Only alerts for **your trains in your direction**. "Coney Island-bound Q" is ignored when your Q is heading to 96 St |
+| **Alert noise** | n/a | **Hysteresis:** the plan changes only if another option is ≥ 60 s faster, so normal prediction jitter doesn't cause flip-flopping |
+
+**Example.** Bay Ridge → Washington Sq. A planner that penalizes transfers says "stay on the R" (one seat). Transit sees from live data that an express D reaches 36 St one minute after your R. That's a 0-second cross-platform switch, and it gets you there several minutes earlier, so it says **R → D at 36 St**. If that D is delayed while you're riding, it pushes "Stay on the R" before you reach the platform.
+
 ---
 
 ## Features
