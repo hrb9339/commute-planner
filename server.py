@@ -1,8 +1,7 @@
 """
-Commute planner: door-to-door NYC subway trips on live MTA predictions, with no transfer penalty,
-"next stop" alerts while you ride, and user accounts (each user's home and saved trips).
+Transit: Flask server for live NYC subway trip planning, ride tracking and web push alerts.
 
-Run:  python server.py     then open http://localhost:5050
+Run: python server.py, then open http://localhost:5050
 """
 import json
 import os
@@ -73,8 +72,7 @@ def parse_feed(raw):
         tu = ent.trip_update
         stops = {}
         for s in tu.stop_time_update:
-            # Live feeds include non-passenger timing points (e.g. R65 in the Montague tunnel, R60 in the
-            # 60 St tunnel). They aren't stations: nobody can get off there, so drop them.
+            # drop non-passenger timing points (e.g. R65 in the Montague tunnel)
             if router.parent(s.stop_id) not in router.STATIONS:
                 continue
             arr = s.arrival.time if s.HasField("arrival") and s.arrival.time else 0
@@ -194,9 +192,7 @@ def leg(route, from_stop, dep, to_stop, arr):
 
 
 # --------------------------------------------------------------------------- transfers
-# A transfer = get off at one of `from` stops, (walk), board at one of `to` stops.
-# Same-platform transfers have walk 0. Walk time: your own timing (walk_min in config) >
-# MTA's published minimum transfer time (mta_transfers.json) > default_walk_transfer_min.
+# Walk time priority: walk_min in config > MTA transfers.txt minimum > default_walk_transfer_min.
 
 MTA_TRANSFERS = json.loads((BASE / "mta_transfers.json").read_text(encoding="utf-8"))
 
@@ -452,11 +448,8 @@ def ride_candidates(trip_id):
 
 
 # --------------------------------------------------------------------------- ride watcher + push alerts
-#
-# Each active ride is re-checked every 15 s on the server (so it works with your phone locked).
-# The plan only changes if the current plan becomes impossible or another option is >= 60 s faster
-# (stops it flip-flopping on 20-second prediction wobble). Changes, a "next stop" alert as the train
-# leaves the station before where you switch or get off, and new MTA alerts are sent as push notifications.
+# Rides are re-planned every 15 s; the plan only changes if it breaks or another option is >= 60 s faster
+# (hysteresis against prediction jitter). Changes, "next stop" alerts and new MTA alerts are pushed.
 
 try:
     from zoneinfo import ZoneInfo
@@ -478,8 +471,7 @@ def hm(ts):
 
 
 def vapid():
-    """VAPID keys for web push. Set VAPID_PRIVATE_KEY to keep them fixed; otherwise made at startup
-    (fine: the page re-subscribes every time you start a ride)."""
+    """VAPID keys for web push: fixed via VAPID_PRIVATE_KEY, else generated at startup."""
     if "v" not in _vapid:
         try:
             import base64
@@ -622,8 +614,7 @@ def tick(rid):
 
 
 def next_stop_alert(r, snap):
-    """Once the train leaves the station before where you act, say what to do at the next stop:
-    switch, get off, or stay on (at switch stations you were told about earlier). Once per stop."""
+    """As the train leaves the stop before where you act: switch, get off or stay on. Once per stop."""
     p, nid, route = r["plan"], snap["train"].get("next_id"), snap["train"]["route"]
     if p and p["kind"] == "switch":
         r["ever"].add(p["at"])
@@ -668,7 +659,7 @@ def watcher_loop():
                         tick(rid)
                     except Exception as e:
                         r["error"] = str(e)
-            # Free hosts sleep after ~15 min with no visits. While a ride is active, visit ourselves.
+            # keep the free Render instance awake while a ride is active
             url = os.environ.get("RENDER_EXTERNAL_URL") or os.environ.get("PUBLIC_URL")
             if RIDES and url and time.time() - last_ping > 240:
                 last_ping = time.time()
@@ -822,9 +813,8 @@ _STATION_NAMES = None
 
 
 def alert_applies(a, legs):
-    """Is this MTA alert about one of your trains? legs: [(route, terminal name)] of the train you're on
-    and the ones you'll switch to. MTA alerts carry only the line, so the direction comes from the text:
-    'Coney Island-Stillwell Av-bound [Q] trains…' doesn't concern a Q heading to 96 St."""
+    """Does this alert concern one of legs [(route, terminal)]? A named direction ("X-bound") must match
+    the terminal, since MTA alerts carry only the line."""
     global _STATION_NAMES
     mine = [(r, term) for r, term in legs if r in a["routes"]]
     if not mine:

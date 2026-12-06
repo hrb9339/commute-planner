@@ -1,103 +1,213 @@
-# Commute planner: Home ↔ NYU Econ, NYU Econ → Jay St
+# Transit
 
-A small web app that reads live MTA predictions for **every subway line**.
+**Door-to-door NYC subway planning on live MTA data, with alerts that follow you while you ride.**
 
-- **Accounts:** sign up with email and password, or **Sign in with Google**. You stay signed in until you tap **Sign out** in Settings. Your home and tabs are saved to your account, so they follow you to every device.
-- **Your tabs:** **Home** (from wherever you are to the home you set in Settings), **Next trains**, any trips you save, and **+ New**. Tap your avatar for Settings: name, home, password, test notification, sign out.
-- **Next trains:** a live arrivals board for any station, like the screens on the platform. **Near me** follows your location and switches to the nearest station when you get to a new one (no notifications, the board just updates). You can also search a station by name (e.g. "atlantic", "36 st r", "w 4") or tap a nearby one. Big stations show all their lines together, with which platform each train uses.
-- **Anywhere +:** type any From and To in NYC (address, place name, or **My location**). It searches every line, with up to 2 switches, the same way as your tabs: soonest arrival at the door wins, with no penalty for switching. Tap **Save as tab** to keep a trip next to your others. Hold a tab to rename, edit, delete or drag it.
+Mainstream trip planners penalize transfers, so they often keep you on a slower train (e.g. staying on the R instead of switching to the D express at 36 St). Transit ranks routes purely by **predicted arrival at your door**, using real-time GTFS-realtime feeds. It then keeps re-planning while you ride, and sends a push notification when the best move changes.
 
-- **Before you leave:** pick **Leave** (fastest from now, or from a time you set) or **Arrive by** (it tells you when to leave). The main card shows just the answer: "Leave in 10 min", your arrival time, and the trains (e.g. R › N, Switch at 59 St). Tap **Steps** for the walk-by-walk and train-by-train detail. Up to 4 **Other options** sit below as one-line cards; tap one to open it. Each option compares staying on with switching, e.g. R → D at 36 St, and shows "saves X min".
-- **Screen:** fills the screen on a phone (one column) and on a laptop (two columns). Service alerts are folded into one line showing the affected lines; tap to read them.
-- **On the train:** open **Steps** on the option you took and tap **I'm on this R →**, or tap **Already on a train?** and pick it by its next stop. The ride card follows that train live (refreshes every 15 s) and tells you **Switch at 36 St** or **Stay on the R**, with the connecting train's time and your arrival at work. It also lists the next few connections at each switch point.
-- **Live alerts while you ride.** The server re-checks your train and the connecting trains every 15 s, even with your phone locked, and sends a notification when:
-  - **the plan changes:** "Change of plan: Stay on the R. The D you were going to catch at 36 St is now leaving 12:02 (was 11:52)." Or the reverse: switch where it wasn't worth it before.
-  - **your connection slips 3+ min but is still worth it:** "D at 36 St delayed, still switch."
-  - **one stop before you act:** as the train leaves the station before, "Next stop: 36 St. Switch to the D", or "Next stop: 8 St-NYU. Get off" (with the walk and arrival time). At a switch station it mentioned earlier that's no longer worth it: "Next stop: 36 St. Stay on the R."
-  - **the MTA posts a new alert** for your lines mid-ride.
-
-  The plan doesn't flip for small changes: another option has to be at least 1 min faster. After you pass the switch station, it assumes you switched and follows your new train. If you didn't switch, tap **Wrong train?**
-- Service alerts for the lines on your trips (or, on Next trains and Anywhere, the lines in view). MTA line tokens like `[R]` are drawn as line symbols.
-- **Express vs local is automatic:** each train's stops come from the live feed, so it knows when the N makes local stops (weekends, 8 St-NYU) or skips them (weekdays, planned work).
+<p align="center">
+  <img src="docs/screenshots/plan.png" width="260" alt="Trip plan: leave in 7 min, R then D, switch at 36 St">
+  &nbsp;
+  <img src="docs/screenshots/ride.png" width="260" alt="Ride mode: verdict, stop timeline and route map">
+  &nbsp;
+  <img src="docs/screenshots/board.png" width="260" alt="Live arrivals board for Atlantic Av-Barclays Ctr">
+</p>
+<p align="center"><sub>Trip plan &nbsp;·&nbsp; Ride mode &nbsp;·&nbsp; Live arrivals board</sub></p>
 
 ---
 
-## 0. For Claude Code
-`CLAUDE.md` has the full handoff notes (architecture, what's verified, what to check first). Offline tests: `python tests/test_simulated.py`.
+## Features
 
-## 1. Try it on your laptop
-```bash
-cd commute-planner
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-echo "GOOGLE_MAPS_API_KEY=your_key_here" > .env
-python tests/test_simulated.py                         # offline check, no network needed
-python server.py
+- **Door-to-door routing on all lines.** Any address or place to any other, with up to 2 transfers. It searches all 8 MTA subway feeds with RAPTOR, with no transfer penalty, and keeps Pareto-optimal options (leave later / arrive earlier / fewer trains).
+- **Leave-at and arrive-by.** "Leave in 7 min → arrive 8:43", with step-by-step walking, platform and transfer detail, plus "saves X min vs. staying on".
+- **Ride mode.** Tap *I'm on this R*. The server tracks that train every 15 s and decides, at every upcoming stop, where to get off and what to catch. It shows a sideways stop timeline and a route map.
+- **Push alerts with the phone locked:**
+  - the plan changes;
+  - a connection slips;
+  - "Next stop: 36 St. Switch to the D" as the train leaves the stop before;
+  - a new MTA service alert hits one of *your* trains, filtered by line **and direction**.
+- **Live arrivals board.** Station complexes are merged (Atlantic Av = R31 + D24 + 235). *Near me* follows your GPS, and you can tap a train to see its next stops and transfers.
+- **Accounts.** Email/password or Google sign-in. Saved trips, home and work sync across devices.
+- **Installable PWA.** Runs as a home-screen app on iOS 16.4+ and Android, with Web Push. No app store.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Python 3, **Flask**, Gunicorn (1 worker, 4 threads) |
+| Routing | Custom **RAPTOR** (round-based public transit routing) over live trip predictions |
+| Real-time data | **MTA GTFS-realtime** (Protocol Buffers, `gtfs-realtime-bindings`): 8 subway feeds and the service-alerts feed |
+| Static transit data | MTA static GTFS (`stops.txt`, `transfers.txt`, `routes.txt`), pre-extracted to JSON |
+| Geo APIs | **Google Places API (New)**: autocomplete, text search, nearby search · **Google Routes API**: `computeRouteMatrix` for walking times |
+| Database | **PostgreSQL** (Neon serverless) via SQLAlchemy Core + psycopg 3; SQLite fallback for local dev |
+| Auth | Session cookies (Flask, signed), scrypt password hashing (Werkzeug), **Google Identity Services** (ID-token verification, redirect mode) |
+| Notifications | **Web Push** (VAPID, `pywebpush`) through Apple and Google push services, received by a service worker |
+| Frontend | Vanilla JavaScript + CSS in a single HTML file (no framework, no build step), PWA manifest |
+| Maps | **MapLibre GL JS** with OpenFreeMap vector tiles, restyled to a flat black basemap |
+| Hosting | **Render** (free web service, Blueprint `render.yaml`), cron keep-alive |
+| Testing | Offline simulation suite with fake GTFS feeds and a fake clock (47 checks), plus Playwright UI runs |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Client["PWA (iPhone / Android / desktop)"]
+    UI["index.html<br/>vanilla JS UI"]
+    SW["sw.js<br/>service worker"]
+    ML["MapLibre GL<br/>ride map"]
+  end
+
+  subgraph Server["Flask app on Render (gunicorn, 1 worker)"]
+    API["REST API<br/>/api/*  (session-gated)"]
+    AUTH["accounts.py<br/>auth, users, rate limits"]
+    FEED["Feed layer<br/>parallel fetch, 20 s TTL cache"]
+    RAPTOR["router.py<br/>RAPTOR, ride decisions,<br/>station complexes"]
+    WATCH["Ride watcher thread<br/>re-plan every 15 s"]
+    PUSH["Web Push sender<br/>VAPID"]
+  end
+
+  MTA[("MTA GTFS-rt<br/>8 subway feeds + alerts")]
+  GOOG[("Google Places (New)<br/>+ Routes API")]
+  DB[("Neon PostgreSQL")]
+  TILES[("OpenFreeMap<br/>vector tiles")]
+  APNS[("Apple / Google<br/>push services")]
+
+  UI -- "fetch JSON" --> API
+  API --> AUTH --> DB
+  API --> RAPTOR
+  RAPTOR --> FEED --> MTA
+  RAPTOR -- "geocode, walk matrix (cached)" --> GOOG
+  WATCH --> RAPTOR
+  WATCH --> PUSH --> APNS --> SW
+  ML --> TILES
 ```
-Open http://localhost:5050. On your phone on the same Wi-Fi (or your phone's hotspot), use `http://<laptop-ip>:5050`. Location and notifications need HTTPS, so test those on the hosted version.
 
-- **Windows:** works as is. `tzdata` (in requirements) gives Windows the New York time zone, and all data files are read as UTF-8.
+**Request path (planning a trip).** The client sends From/To. The server geocodes both (Places API, cached) and finds up to 8 stations within 1.2 km of each end. It gets walking times from one Routes `computeRouteMatrix` call (cached), then runs RAPTOR over the current trip snapshot. The result is a list of journeys, each with its legs, platforms and transfer slack.
 
-- **MTA:** the subway feeds don't need a key.
-- **Google:** turn on the **Routes API** (walking times) and the **Places API (New)** (finding addresses for Anywhere; the Geocoding API also works) for your key. Walking times are fetched once per trip and saved. Without a key, the defaults in `config.json` are used.
+**Ride path (background).** Rides live in memory. A daemon thread re-evaluates each active ride every 15 s against fresh feeds. It then diffs the new decision against the last one it sent, and pushes only meaningful changes.
 
-## 2. Host it for free (Render) to use it on your phone
-1. Put the project in a **private** GitHub repo (this one is `hrb9339/commute-planner`). `.env` is git-ignored, so your key won't be uploaded.
-2. On https://render.com, go to **New → Blueprint** and pick the repo. It reads `render.yaml`.
-3. When asked, fill in the settings:
-   - `GOOGLE_MAPS_API_KEY`: your key
-   - `DATABASE_URL`: the connection string of a free **Neon** Postgres database (neon.tech → new project → Connection string). Accounts are stored here.
-   - `SECRET_KEY`: a long random string (`python -c "import secrets;print(secrets.token_urlsafe(48))"`). It signs the sign-in cookie; changing it signs everyone out.
-   - `GOOGLE_CLIENT_ID` (optional): an OAuth **Web application** client ID from Google Cloud → APIs & Services → Credentials. Authorized JavaScript origin: `https://<your-app>.onrender.com`; redirect URI: `https://<your-app>.onrender.com/api/auth/google/redirect`. Without it, the Google button is hidden.
-   The app won't start on Render without `DATABASE_URL` and `SECRET_KEY`.
-4. Once it's deployed, open `https://<your-app>.onrender.com` on your phone and create an account.
-5. **For lock-screen alerts:**
-   - **iPhone (iOS 16.4+):** in Safari, tap Share → **Add to Home Screen**, then open the app **from the home-screen icon** (alerts don't work in a Safari tab). Start a ride and tap **Allow** when asked about notifications.
-   - **Android (Chrome):** start a ride and tap **Allow**. Adding it to your home screen is optional.
-   - To check notifications without riding, tap **Test notification** and lock your phone; a sample alert arrives in ~5 s.
-   - The ride card says "Lock-screen alerts on" when it's working. Without notifications, the page still beeps, vibrates (Android) and shows a banner while it's open, and keeps your screen on during the ride.
-6. Set `VAPID_PRIVATE_KEY` so notifications keep working after Render restarts the app. Make one with `python -c "import base64;from py_vapid import Vapid01;v=Vapid01();v.generate_keys();print(base64.urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32,'big')).rstrip(b'=').decode())"`. Optional: `VAPID_EMAIL`, a contact address for push services.
-7. Keep it awake: the free tier sleeps after ~15 min idle (the first open then takes 30-50 s). On cron-job.org, add a job that opens `https://<your-app>.onrender.com/healthz` every 10 minutes.
+```mermaid
+sequenceDiagram
+  participant P as Phone (PWA)
+  participant S as Flask server
+  participant M as MTA feeds
+  participant A as Push service
 
-**Free-tier note:** Render puts free apps to sleep after about 15 minutes without visits. The first load after that takes about 30–60 seconds, so open it at home a few minutes before you leave. During a ride, the server visits itself every 4 minutes so it stays awake, even with your phone locked. If the server restarts mid-ride, the page re-attaches to your train the next time it's opened, but lock-screen alerts stop until you start the ride again. Railway, Fly.io or PythonAnywhere work too: the start command is in `Procfile`.
+  P->>S: POST /api/rides {train, dst, board, push subscription}
+  loop every 15 s
+    S->>M: fetch feeds (shared 20 s cache)
+    S->>S: ride_decisions(): best door time for getting off at each upcoming stop
+    alt plan changed (>= 60 s better) / connection slipped / next stop is the action stop / new alert
+      S->>A: encrypted Web Push (VAPID)
+      A-->>P: lock-screen notification
+    end
+  end
+  P->>S: GET /api/rides/:id (every 10 s while open)
+  S-->>P: verdict, timeline stops, map path
+```
 
-**Restricting your Google key:** in Google Cloud → Credentials, limit the key to the Routes API only.
+## How the routing works
 
-## 3. How it decides
-- **Door to door:** walk to the station (Google) + street-to-platform (`entry_min`) + train time (live) + platform-to-street (`exit_min`) + walk to the destination (Google).
-- **Switches:** at each switch point, it takes your train's live arrival time there. It then looks at the other trains leaving that platform at least `transfer_gap_min` later, and picks whichever gets you to work soonest. A switch is only suggested if it beats staying on.
-- **"Worth it if the other train leaves by 8:29":** the latest departure at that stop that still beats staying on, using the typical run time of the connecting line right now.
-- **Ties:** if switching at 36 St and at Atlantic gets you in at the same time, it says 36 St. Once you're on the faster train, it can't leave without you.
-- **Time limits:** live predictions cover about the next 30–60 minutes. For an Arrive-by time further ahead (e.g. tomorrow 9:30), the main card shows one *estimate* from the typical door-to-door time; check again about 30 min before you leave.
-- **Live-feed cleanup:** non-passenger timing points in the tunnels (e.g. `R65`) and trains that already finished their run are ignored.
+1. **Live snapshot.** All 8 GTFS-rt feeds are fetched in parallel, behind a lock so concurrent requests share one download, and cached for 20 s. Each `TripUpdate` becomes `{trip, route, stops: {stop_id: (arr, dep)}}`. Non-passenger timing points (e.g. `R65` in the Montague tunnel) and trips that have already finished are dropped.
+2. **Footpaths.** Transfers come from MTA `transfers.txt`: 0 s means same platform, otherwise the published minimum plus a safety margin. User-measured `walk_min` overrides beat MTA values, and MTA values beat the defaults.
+3. **RAPTOR.** Round *k* holds the earliest arrival at every platform using exactly *k* trains (up to 3).
+   - A global best-arrival label (`tau`) prunes dominated journeys. A journey with more rides must arrive strictly earlier, so "R the wrong way, then back" can't tie the direct R.
+   - Boarding is moved to whichever nearby station on the same train lets you leave home latest.
+4. **Departure sweep.** RAPTOR is re-run for start times every 3 min across a 45 min horizon (the live-prediction window). The results are filtered to the Pareto set over leave time, arrival time and number of trains.
+5. **Ride decisions.** For a train you're on, every upcoming stop after your boarding stop is scored as "get off here, then take the best continuation". The current plan is replaced only if it becomes infeasible or another option is **≥ 60 s faster**. That hysteresis stops alerts flip-flopping on prediction jitter.
+6. **Alert relevance.** MTA alerts carry only the line, so direction is parsed from the text ("Coney Island-bound [Q]…") and matched against the terminal of each train in your plan. Alerts are de-duplicated by alert id.
 
-## 4. Which switches it considers
-| Trip | Switch point | Walk between platforms |
+## Project structure
+
+```
+server.py              Flask app: feeds, planner, ride watcher, web push, REST endpoints
+router.py              RAPTOR router, geocoding and walk matrix, ride decisions, station complexes and boards
+accounts.py            Users (Postgres/SQLite), sessions, Google sign-in, rate limiting
+config.json            Router parameters, station coordinates, tuned trips
+stations.json          496 parent stations {id: [name, lat, lng, lines]} from MTA static GTFS
+mta_transfers.json     MTA transfers.txt as {"FROM|TO": seconds}
+static/index.html      Entire frontend (UI, ride timeline, MapLibre map, Places type-ahead)
+static/sw.js           Service worker: displays push notifications
+static/manifest.json   PWA manifest
+tests/test_simulated.py  Offline tests with simulated feeds and clock
+render.yaml, Procfile  Deployment
+```
+
+## API overview
+
+All `/api/*` routes except `/api/auth/*` require a signed-in session.
+
+| Method | Route | Purpose |
 |---|---|---|
-| To NYU Econ | 59 St, 36 St, Atlantic (R ↔ D/N) | same platform |
-| | DeKalb Av (R → B/Q) | 3 min (MTA generic value) |
-| | Jay St-MetroTech (R → A/C/F) | 1.5 min (MTA) |
-| | Atlantic Av (R → B/Q platform) | 5 min (MTA) |
-| To Home | same stations in reverse, ending on the R (only the R stops at Bay Ridge Av) | |
+| `GET` | `/api/any/plan?from=&to=` | Door-to-door options between two places (leave-at / arrive-by applied client-side) |
+| `GET` | `/api/places/suggest?q=&lat=&lng=&s=` | NYC-restricted place type-ahead (Places Autocomplete) |
+| `GET` | `/api/stations/search`, `/api/stations/nearby` | Find stations by name or location |
+| `GET` | `/api/stations/<complex>/arrivals` | Live arrivals board for a station complex |
+| `GET` | `/api/trains/<trip>/stops?from=` | A train's upcoming stops with transfer lines |
+| `POST` | `/api/rides` | Start tracking a train (with a push subscription) |
+| `GET` / `DELETE` | `/api/rides/<id>` | Ride state (verdict, timeline, map path) / end ride |
+| `GET` | `/api/any/candidates?lat=&lng=` | Trains you might be on right now (*Already on a train?*) |
+| `GET` | `/api/alerts` | Current MTA service alerts |
+| `PUT` | `/api/me/state`, `/api/me/place/<home or work>` | Sync saved trips and places |
+| `POST` | `/api/auth/signup`, `/api/auth/login`, `/api/auth/google/redirect` | Sign in |
+| `GET` | `/healthz` | Health check (also reports whether the push key is persistent) |
 
-Walking times come from the MTA's published transfer table (`mta_transfers.json`, from their subway GTFS). Many entries are a flat 3 minutes, so they're planning values, not measurements. **Time each switch once yourself** (from stepping off the train to standing on the other platform) and set `"walk_min": <minutes>` on that transfer in `config.json`. Your value always wins. The settings panel shows which source each switch is using.
+## Engineering notes
 
-A walking switch is only suggested if the connecting train leaves at least **walk + `walk_margin_min`** (default 1 min) after you arrive. Each option shows "1.5 min walk · 3 min spare" so you can judge for yourself.
+- **Single worker by design.** Ride state lives in memory, so Gunicorn runs one worker with 4 threads. After a restart, the client re-creates its ride with the phone's existing push subscription. This works because the VAPID key is pinned via an environment variable.
+- **Free-tier friendly.**
+  - Results are cached: geocoding and walk matrices until restart, place suggestions for 10 min, plans for 20 s.
+  - API endpoints are rate-limited.
+  - A keep-alive ping stops Render's idle sleep while a ride is active.
+  - The whole stack runs at $0 for personal use.
+- **iOS PWA constraints.**
+  - Web Push requires the home-screen app.
+  - Google sign-in uses redirect mode, because popups fail in standalone mode.
+  - `background-attachment: fixed` is replaced with a fixed pseudo-element.
+  - Scroll locking uses `position: fixed` on the body.
+  - Gestures are cooperative, so the map doesn't hijack page scroll.
+- **Security.**
+  - The Google key is server-side only; the client never sees it.
+  - Passwords are hashed with scrypt, with a constant-time dummy check so missing accounts can't be detected by timing.
+  - Changing a password bumps a session version, which signs out other devices.
+  - Google sign-in is protected against CSRF.
+  - Startup refuses to run on Render without `DATABASE_URL` and `SECRET_KEY`.
 
-## 5. How Anywhere works
-1. It finds your From/To with Google, then the subway stations within ~1.2 km of each (up to 8), with Google walking times.
-2. It runs a standard transit-routing search (RAPTOR) over the live predictions from all 8 MTA feeds. Round 1 is the best with one train, round 2 with one switch, round 3 with two switches.
-3. Switches use the MTA's published transfer times (`mta_transfers.json`): 0 for same-platform, otherwise their time + 1 min margin. Switching at a station where the MTA lists no time is assumed to take 2 min.
-4. It repeats the search for departures every 3 min over the next 45 min (the live-data window) and keeps the options that aren't beaten on leaving later, arriving earlier, and fewer switches.
-5. **On the train:** it checks every upcoming stop ("if I get off here, what's the best I can do from there?") and recommends the best one. You get the same alerts as your tabs: change of plan, delay, a "Next stop: … Get off" alert one stop before, and MTA alerts.
+## Running locally
 
-**Next trains notes:** underground, your phone's location may lag until it gets Wi-Fi or a cell signal at the station. Times are the MTA's live predictions, the same data as the station countdown clocks. Trains that end at that station are left out, since you can't board them.
+```bash
+git clone https://github.com/hrb9339/commute-planner.git && cd commute-planner
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+echo "GOOGLE_MAPS_API_KEY=your_key" > .env         # optional: enables addresses and real walking times
+python tests/test_simulated.py                     # offline test suite, no network needed
+python server.py                                   # http://localhost:5050
+```
 
-Limits: subway only (no buses, ferries, PATH or LIRR). Station entry/exit is a generic 1.5 min unless set in `anywhere.station_access_overrides`. Live data only reaches ~45 min ahead.
+The MTA feeds need no API key. Without a Google key, walking times are estimated (distance × 1.3 ÷ 80 m/min) and only *My location* or `lat,lng` inputs work.
 
-## 6. Tuning (`config.json`)
-- `entry_min` / `exit_min` per station: street ↔ platform minutes. The D platforms at W 4 St and Broadway-Lafayette are deeper.
-- `transfer_gap_min`: the shortest switch it will suggest (default 0.5 min). Raise it to 1–1.5 if you'd rather not risk tight ones. `tight_transfer_sec` controls the "tight" warning.
-- `arrival_buffer_min`: slack before your Arrive-by time.
-- `places.jay`: change it if you're going to a specific building near Jay St (e.g. 6 MetroTech).
-- **New trip:** copy a block in `trips` and list its start stations (with lines to board), switch points and end stations. Add any new station coordinates to `stations`. Stop IDs come from MTA's GTFS `stops.txt` and end in `N`/`S` for direction.
+## Deploying (Render)
+
+1. **New → Blueprint** on Render and select this repo (it reads `render.yaml`).
+2. Set the environment variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | Postgres connection string (e.g. Neon free tier) |
+| `SECRET_KEY` | yes | Signs session cookies: `python -c "import secrets;print(secrets.token_urlsafe(48))"` |
+| `GOOGLE_MAPS_API_KEY` | recommended | Places API (New) + Routes API |
+| `VAPID_PRIVATE_KEY` | recommended | Persistent Web Push key (raw 32-byte key, base64url) |
+| `GOOGLE_CLIENT_ID` | optional | Enables Google sign-in (OAuth web client) |
+| `VAPID_EMAIL` | optional | Contact address for push services |
+
+3. Optionally, add a cron job that hits `/healthz` every 10 min to keep the free instance awake.
+4. On iPhone: open the site in Safari → Share → **Add to Home Screen**, open it from the icon, start a ride and allow notifications.
+
+## Limitations
+
+- Subway only (no buses, PATH or LIRR).
+- Live predictions reach about 45 min ahead; later arrive-by times are marked as estimates.
+- Many MTA transfer times are a generic 3 min; the config supports measured overrides.
+
+## Data and attribution
+
+Subway data is courtesy of the MTA (GTFS and GTFS-realtime). Route colors follow MTA `routes.txt`; route symbols are drawn in CSS, not taken from MTA artwork. Map data © OpenStreetMap contributors via OpenFreeMap.

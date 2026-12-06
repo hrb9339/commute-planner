@@ -1,8 +1,6 @@
 """
-User accounts: email + password or "Sign in with Google", a long-lived login cookie (you stay signed in
-until you sign out), and each user's home, tabs and tab settings.
-
-Stored in Postgres when DATABASE_URL is set (Neon in production), else a local SQLite file (users.db).
+User accounts: email/password or Google sign-in, long-lived session cookies, saved places and trips.
+Postgres via DATABASE_URL (Neon in production), else local SQLite (users.db).
 """
 import json
 import os
@@ -50,8 +48,7 @@ def db_url():
 
 
 def init(app):
-    """Connect the database and set up the login cookie. On Render, refuse to start without a real database
-    and a fixed secret: the old version then stays live instead of one that forgets everyone."""
+    """Connect the database and configure sessions. On Render, refuse to start without DATABASE_URL and SECRET_KEY."""
     global engine
     on_render = bool(os.environ.get("RENDER"))
     missing = [k for k in ("DATABASE_URL", "SECRET_KEY") if not os.environ.get(k)]
@@ -234,8 +231,7 @@ def google_user(credential):
     if not u:
         u = find_user(email=email)
         if u:
-            # Google proved this person owns the email. Password sign-up never checked that, so the password
-            # is dropped and other devices are signed out: whoever made it can't keep a way in.
+            # Google verified the email: drop any unverified password and sign out other devices
             save_user(u["id"], google_sub=sub, pw_hash=None, sv=(u["sv"] or 0) + 1,
                       name=u["name"] or info.get("name"))
         else:
@@ -255,8 +251,7 @@ def google_login():
 
 @bp.post("/api/auth/google/redirect")
 def google_redirect():
-    """Google's redirect mode (works inside iPhone home-screen apps, where popups don't): Google posts the
-    signed token here, with a CSRF token that must match the cookie it set."""
+    """Google redirect mode (popups fail in iOS home-screen apps); CSRF token must match the cookie."""
     from urllib.parse import quote
     if not request.cookies.get("g_csrf_token") or request.cookies.get("g_csrf_token") != request.form.get("g_csrf_token"):
         return redirect("/?gerr=" + quote("Google sign-in failed. Try again."), 303)

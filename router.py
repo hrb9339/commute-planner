@@ -1,13 +1,6 @@
 """
-General NYC subway router for the "Anywhere" tab.
-
-Finds the earliest door-to-door arrival between any two points using live MTA predictions:
-  walk to any nearby station -> up to `max_rides` trains (switching same-platform or walking between
-  platforms, using MTA's published transfer times) -> walk from any station near the destination.
-
-Algorithm: RAPTOR (round-based public transit routing) over the live trip predictions.
-Round k = best arrival using exactly k trains. No transfer penalty: the fastest door time wins,
-but options with fewer switches are kept if they're close.
+Door-to-door NYC subway router: RAPTOR (round-based public transit routing) over live MTA trip
+predictions. Round k = best arrival with k trains; no transfer penalty, Pareto-filtered options.
 """
 import json
 import math
@@ -341,8 +334,7 @@ def raptor(trips, S, egress, ready0=None, arr1=None, max_rides=None):
             boarded = None
             for s, a, d in t["seq"]:
                 if boarded:
-                    # skip arrivals that can't beat the best door time already found, or an arrival
-                    # with fewer rides (else e.g. "R the wrong way, then R back" ties the direct R)
+                    # prune: must beat the best door time and any arrival with fewer rides
                     if a < arr_k.get(s, INF) and a < tau.get(s, INF) and a < best_door:
                         arr_k[s] = a
                         par_k[s] = (t["id"], t["route"], boarded[0], boarded[1], a)
@@ -425,8 +417,7 @@ def plan(trips, src, dst, S, key, now=None):
             p0 = acc["label"] if acc else parent(rides[0]["from_stop"])
             r0 = rides[0]
             if acc:
-                # RAPTOR boards at the first reachable stop of the train (e.g. 86 St, a long walk back).
-                # Board it instead at whichever nearby station lets you leave home latest.
+                # RAPTOR boards at the first reachable stop; board where you can leave home latest
                 best = (r0["dep"] - access[p0]["sec"], r0["from_stop"], r0["dep"], p0)
                 for s, a, d in trip_by_id[r0["trip"]]["seq"]:
                     if s == r0["to_stop"]:
@@ -556,8 +547,7 @@ def candidates_near(trips, lat, lng, now, radius_m=1500):
 
 
 # --------------------------------------------------------------------------- station arrival boards
-# A "complex" groups stop ids you can transfer between inside the station (from MTA's transfer
-# table) plus same-name platforms a few steps apart, e.g. Atlantic Av = R31 + D24 + 235.
+# A complex merges in-station transfers and same-name platforms, e.g. Atlantic Av = R31 + D24 + 235.
 
 def _build_complexes():
     parents = list(STATIONS)

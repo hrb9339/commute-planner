@@ -3,3 +3,4 @@ walk_cache.json
 __pycache__/
 .venv/
 users.db
+CLAUDE.md
