@@ -1617,6 +1617,8 @@ function showPanels() {
   if (s) startStations(); else stopStations();
 }
 function startStations() {
+  // opening the tab always shows the nearest station, whatever was picked before
+  if (st.mode !== 'near') { st.mode = 'near'; st.pinNear = null; st.lastQ = null; st.cid = st.nearby[0] ? st.nearby[0].id : null; stopStations(); }
   $('#stNear').classList.toggle('on', st.mode === 'near');
   startWatch();
   if (st.mode !== 'near' && st.cid) loadBoard();
