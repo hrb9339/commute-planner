@@ -46,6 +46,7 @@ General-purpose planners optimize a *weighted cost*: travel time plus penalties 
 - **Live arrivals board.** Station complexes are merged (Atlantic Av = R31 + D24 + 235). *Near me* follows your GPS, and you can tap a train to see its next stops and transfers.
 - **Accounts.** Email/password or Google sign-in. Saved trips, home and work sync across devices.
 - **Installable PWA.** Runs as a home-screen app on iOS 16.4+ and Android, with Web Push. No app store.
+- **Works underground with no signal.** The service worker keeps the app and the last board, plan and ride on the phone and serves them when the network is down or stalls (6 s; 12 s for plans), with a "No signal · saved at 9:15" note. Countdowns run off the phone clock and trains that have left are hidden.
 
 ## Tech stack
 
@@ -144,7 +145,7 @@ config.json            Router parameters, station coordinates, tuned trips
 stations.json          496 parent stations {id: [name, lat, lng, lines]} from MTA static GTFS
 mta_transfers.json     MTA transfers.txt as {"FROM|TO": seconds}
 static/index.html      Entire frontend (UI, ride timeline, MapLibre map, Places type-ahead)
-static/sw.js           Service worker: displays push notifications
+static/sw.js           Service worker: push notifications, offline app shell and network-first API cache
 static/manifest.json   PWA manifest
 tests/test_simulated.py  Offline tests with simulated feeds and clock
 render.yaml, Procfile  Deployment

@@ -342,6 +342,8 @@
   .arr .when small { display:block; font-weight:400; font-size:11px; color:var(--faint); margin-top:3px; }
   .arr .due { color:var(--good); }
 
+  .offline { margin:0 0 10px; padding:9px 13px; border-radius:14px; font-size:14px; font-weight:600; color:var(--amber);
+             background:var(--amber-soft); border:1px solid rgba(246,188,38,.35); }
   /* sign-in screen */
   #auth { min-height:100vh; display:grid; place-items:center;
           padding:calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 24px); }
@@ -460,6 +462,7 @@
     <div class="tabs" id="tabs"></div>
     <button class="avatar" id="meBtn" aria-label="Settings"></button>
   </header>
+  <div class="offline" id="offline" hidden></div>
   <div class="sub" id="status">Loading live trains…</div>
 
   <!-- phones: one column (order set in CSS); wide screens: controls left, results right -->
@@ -635,10 +638,19 @@ const setPref = (k, v) => localStorage.setItem(`${trip}:${k}`, v);
 
 // every app call: a 401 means the sign-in ended (e.g. password changed elsewhere) -> sign-in screen
 async function api(url, opts) {
-  const r = await fetch(url, opts);
+  const get = !opts || !opts.method || opts.method === 'GET';
+  let r;
+  try { r = await fetch(url, opts); } catch (e) { if (get) netNote(-1); throw e; }
+  if (get) netNote(+r.headers.get('x-cached-at') || 0);
   if (r.status === 401 && !url.startsWith('/api/auth')) { showAuth(); throw new Error('signed out'); }
   return r;
 }
+// no signal: the service worker answers with the last saved copy (x-cached-at), or nothing at all (-1)
+function netNote(t) {
+  const el = $('#offline'); el.hidden = !t;
+  if (t) el.textContent = t > 0 ? `No signal · showing what was saved at ${fmt(t)}` : 'No signal · reconnecting…';
+}
+const clearSaved = () => { try { caches.keys().then(ks => ks.forEach(k => caches.delete(k))); } catch (e) {} };
 async function send(url, body, method = 'POST') {
   const r = await api(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let j = {}; try { j = await r.json(); } catch (e) {}
@@ -650,7 +662,7 @@ function saveState() { clearTimeout(saveT); saveT = setTimeout(() => send('/api/
 // ------------------------------------------------------------- sign-in screen
 let authMode = 'in', gReady = false;
 function showAuth(msg) {
-  clearTimeout(timer); stopStations();
+  clearTimeout(timer); stopStations(); clearSaved();
   $('#app').hidden = true; unlockScroll('#settings'); $('#settings').hidden = true; $('#auth').hidden = false;
   setAuthMode(authMode); $('#authErr').textContent = msg || '';
   initGoogle();
@@ -808,12 +820,12 @@ $('#delAcct').onclick = () => confirmAlert({
     const r = await send('/api/me/delete', { password: v });
     if (!r.ok) { $('#delMsg').textContent = r.error || "Couldn't delete it."; return; }
     try { if (ride) await endRide(); } catch (e) {}
-    localStorage.clear(); location.replace('/');
+    localStorage.clear(); clearSaved(); location.replace('/');
   } });
 $('#signOut').onclick = () => confirmAlert({ title: 'Sign out?', msg: 'You\'ll need to sign in again on this device.', ok: 'Sign out', danger: true,
   onOk: async () => {
     try { if (ride) await endRide(); await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
-    localStorage.clear(); location.replace('/');
+    localStorage.clear(); clearSaved(); location.replace('/');
   } });
 
 // ------------------------------------------------------------- tabs: Next trains, saved trips, + New
@@ -1237,12 +1249,25 @@ function anyErr(msg) {
   $('#hero').innerHTML = '<div class="mute">No route right now.</div>';
   if ($('#anyCard').hidden) $('#status').innerHTML = `<span class="warn">${esc(msg)}</span>`;
 }
+// last good plan per From / To, for when there's no signal (or no location) underground
+const planKey = (f, t) => 'plan:' + f.toLowerCase() + '>' + t.toLowerCase();
+function freshen(d, savedAt) {
+  const now = Date.now() / 1000, left = d.options.filter(o => o.leave_by > now - 60);
+  if (left.length) d.options = left;
+  d.now = now; d.offline = savedAt; return d;
+}
+function savedPlan(f, t) {
+  try { const d = JSON.parse(localStorage.getItem(planKey(f, t))); return d && d.options ? freshen(d, d.saved) : null; } catch (e) { return null; }
+}
 async function loadAny() {
   const f = $('#anyFrom').value.trim(), t = $('#anyTo').value.trim();
   if (!f || !t) { $('#hero').innerHTML = '<div class="mute">Enter where you\'re going above.</div>'; $('#optsCard').hidden = true; $('#status').textContent = ''; return null; }
   $('#anyMsg').textContent = 'Finding routes…';
   let from, to;
-  try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) { anyErr(e.message); return null; }
+  try { from = await resolvePlace(f); to = await resolvePlace(t); } catch (e) {
+    const c = savedPlan(f, t); if (c) { $('#anyMsg').textContent = ''; return c; }
+    anyErr(e.message); return null;
+  }
   const dest = /^(home|work)$/i.test(t) && t.toLowerCase();
   if (dest && from.startsWith('@') && lastPos) {  // from My location to Home/Work, and you're already there
     const pl = me[dest], dy = (lastPos.lat - pl.lat) * 111320, dx = (lastPos.lng - pl.lng) * 84300;  // metres at NYC latitude
@@ -1252,9 +1277,14 @@ async function loadAny() {
       return null;
     }
   }
-  const res = await api(`/api/any/plan?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
-  const d = await res.json();
+  let res;
+  try { res = await api(`/api/any/plan?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`); }
+  catch (e) { const c = e.message !== 'signed out' && savedPlan(f, t); if (c) { $('#anyMsg').textContent = ''; return c; } throw e; }
+  let d = await res.json();
   if (!res.ok || d.error) { anyErr(d.error || 'Something went wrong.'); return null; }
+  const cachedAt = +res.headers.get('x-cached-at');
+  if (cachedAt) d = freshen(d, cachedAt);
+  else { d.saved = Date.now() / 1000; try { localStorage.setItem(planKey(f, t), JSON.stringify(d)); } catch (e) {} }
   $('#anyMsg').textContent = '';
   d.any = true; d.trip = { id: trip, default_mode: 'depart', default_time: '' };
   return d;
@@ -1277,6 +1307,7 @@ async function load() {
     data = d;
     if (first) syncControls();
     render();
+    if (d.offline) netNote(d.offline);
     if (first) loadAlerts(true);
   } catch (e) { if (e.message !== 'signed out') $('#status').innerHTML = `<span class="warn">Can't reach the server. Retrying…</span>`; }
   timer = setTimeout(load, ((data && data.refresh_seconds) || 30) * 1000);
@@ -1385,7 +1416,11 @@ async function loadRide() {
         body: JSON.stringify({ kind: 'any', train: ride.train, board: ride.board || null, dst: ride.dst, sub }) })).json();
       if (r.error) { endRide(); return; }
       ride.id = r.id; saveRide(); renderRide(r);
-    } else renderRide(await res.json());
+    } else {
+      renderRide(await res.json());
+      const at = +res.headers.get('x-cached-at');
+      if (at && $('#rideNet')) $('#rideNet').textContent = `No signal · last update ${fmt(at)}`;
+    }
   } catch (e) {
     if (e.message === 'signed out') return;
     $('#ride').hidden = false;
@@ -1737,9 +1772,10 @@ function renderBoard(d) {
   if (st.line && st.lineFor !== s.id) st.line = null;  // a new station shows every line again
   const lines = s.line_list || s.lines.split(''), pickd = st.line;
   const walkMin = st.mode === 'near' && st.pos ? Math.max(1, Math.round(meters(st.pos, s) / 80)) : null;
-  const age = d.feed_ts ? Math.round((d.now - d.feed_ts) / 60) : null;
+  const age = d.feed_ts ? Math.round((Date.now() / 1000 - d.feed_ts) / 60) : null;  // phone clock: right for saved boards too
   const cols = d.dirs.map((g, i) => {
-    let trains = pickd ? g.trains.filter(t => lineBase(t.route) === pickd) : g.trains;
+    const gone = Date.now() / 1000 - 30;
+    let trains = (pickd ? g.trains.filter(t => lineBase(t.route) === pickd) : g.trains).filter(t => t.arr > gone);
     if (st.count) trains = trains.slice(0, st.count);
     const rows = trains.map(t => { const [txt, cls] = cdText(t.arr);
       return `<button class="bt" data-trip="${esc(t.trip)}" data-dir="${g.dir}">${bullet(t.route)}
@@ -1751,7 +1787,7 @@ function renderBoard(d) {
   $('#stBoard').innerHTML = `<div class="bd-top"><div class="bd-name">${esc(s.name)}</div>
       <div class="bd-meta"><button class="bd-ref" id="bdRef" aria-label="Refresh">${ICON.refresh}${age == null ? 'Live' : age < 1 ? 'Just now' : age + ' min ago'}</button>
         ${walkMin ? `<span class="bd-walk">${ICON.walk}${walkMin} min walk</span>` : ''}</div></div>
-    <div class="sub" style="margin-top:4px">${s.also.length ? `also ${esc(s.also.join(', '))} · ` : ''}${st.mode === 'near' && st.pos ? `Nearest to you · ${distText(meters(st.pos, s))}` : 'Pinned station'}</div>
+    <div class="sub" style="margin-top:4px">${s.also.length ? `also ${esc(s.also.join(', '))} · ` : ''}${st.mode !== 'near' ? 'Pinned station' : st.pos ? `Nearest to you · ${distText(meters(st.pos, s))}` : 'Nearest station'}</div>
     <div class="bullets line-picks" style="margin-top:12px">${lines.map(l => `<button class="line-pick${pickd ? (lineBase(l) === pickd ? ' on' : ' off') : ''}"
       data-line="${esc(lineBase(l))}" aria-label="Only ${esc(lineBase(l))} trains">${bullet(l)}</button>`).join('')}</div>
     <div class="bd-tools"><button class="bd-alerts${nA ? '' : ' none'}${st.alertsOpen && nA ? ' open' : ''}" id="bdAlerts">${ICON.alert}
