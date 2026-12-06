@@ -1616,13 +1616,13 @@ function showPanels() {
   ['#planCard', '#optsCard', '#walkCard', '#alertsCard'].forEach(x => $(x).hidden = s);
   if (s) startStations(); else stopStations();
 }
+// Opening the tab, tapping Near me or coming back to the app: follow you and jump to the nearest station.
+// The watch is restarted each time because iOS stops delivering it after the app was in the background.
 function startStations() {
-  // opening the tab always shows the nearest station, whatever was picked before
-  if (st.mode !== 'near') { st.mode = 'near'; st.pinNear = null; st.lastQ = null; st.cid = st.nearby[0] ? st.nearby[0].id : null; stopStations(); }
-  $('#stNear').classList.toggle('on', st.mode === 'near');
-  startWatch();
-  if (st.mode !== 'near' && st.cid) loadBoard();
-  if (!st.cid && st.mode !== 'near') $('#stBoard').innerHTML = '<div class="mute">Search a station above, or tap Near me.</div>';
+  st.mode = 'near'; st.pinNear = null; st.lastQ = null; st.snap = true;
+  $('#stNear').classList.add('on');
+  stopStations(); startWatch();
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(onPos, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
 }
 function stopStations() {
   if (st.watch != null) navigator.geolocation.clearWatch(st.watch);
@@ -1637,12 +1637,20 @@ function startWatch() {
   }
   st.watch = navigator.geolocation.watchPosition(onPos, e => {
     if (st.mode === 'near') $('#stBoard').innerHTML = `<div class="warn">Couldn't get your location (${esc(e.message)}). Allow location for this site, or search a station.</div>`;
-  }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
+// restart a watch that has gone quiet for 30 s while the tab is on screen
+setInterval(() => {
+  if (isStations() && st.watch != null && document.visibilityState === 'visible' && Date.now() - (st.lastFix || 0) > 30000) {
+    stopStations(); startWatch();
+  }
+}, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me && isStations()) startStations(); });
+window.addEventListener('pageshow', e => { if (e.persisted && me && isStations()) startStations(); });
 async function onPos(p) {
   st.pos = { lat: p.coords.latitude, lng: p.coords.longitude };
-  lastPos = { ...st.pos, t: Date.now() };
-  if (st.lastQ && meters(st.lastQ, st.pos) < 40) return;   // haven't moved much
+  lastPos = { ...st.pos, t: Date.now() }; st.lastFix = Date.now();
+  if (st.lastQ && meters(st.lastQ, st.pos) < 40 && !st.snap) return;   // haven't moved much
   st.lastQ = st.pos;
   try { st.nearby = await (await api(`/api/stations/nearby?lat=${st.pos.lat}&lng=${st.pos.lng}`)).json(); } catch (e) { return; }
   drawNearby();
@@ -1654,7 +1662,8 @@ async function onPos(p) {
   }
   const best = st.nearby[0], cur = st.nearby.find(s => s.id === st.cid);
   // switch when there's a clearly closer station (avoids flip-flopping between two close ones)
-  if (!cur || (best.id !== cur.id && (cur.dist_m - best.dist_m > 60 || cur.dist_m > 400))) {
+  const snap = st.snap; st.snap = false;
+  if (snap ? best.id !== st.cid || !st.board : !cur || (best.id !== cur.id && (cur.dist_m - best.dist_m > 60 || cur.dist_m > 400))) {
     st.cid = best.id; localStorage.setItem('st:cid', st.cid); loadBoard();
   } else if (st.board) renderBoard(st.board);
 }
@@ -1669,10 +1678,7 @@ function pin(cid) {
   drawNearby(); loadBoard();
 }
 $('#stNearby').addEventListener('click', e => { const b = e.target.closest('[data-cid]'); if (b) pin(b.dataset.cid); });
-$('#stNear').onclick = () => {
-  st.mode = 'near'; st.lastQ = null;
-  $('#stNear').classList.add('on'); stopStations(); startWatch();
-};
+$('#stNear').onclick = startStations;
 let sqTimer = null;
 $('#stQ').addEventListener('input', () => {
   clearTimeout(sqTimer);
